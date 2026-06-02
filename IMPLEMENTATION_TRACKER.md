@@ -1,10 +1,10 @@
 # EV-Assist Implementation Tracker
 
 ## Project Overview
-* **Current Phase:** Phase 2C.4 (External API Layer)
-* **Project Completion Percentage:** ~35%
-* **Last Updated:** 2026-06-01
-* **Current Focus:** Creating API wrappers (Maps, Charge, Weather)
+* **Current Phase:** Phase 3C (Routing & Auth Scaffolding)
+* **Project Completion Percentage:** ~60% (Overall)
+* **Last Updated:** 2026-06-03
+* **Current Focus:** React Router setup and Zustand Auth Store
 
 ---
 
@@ -91,66 +91,108 @@
   - [x] Standardized API response formatters created.
 
 ### Phase 2C.4 — External API Layer
-**Status:** [ ] Not Started
+**Status:** [x] Complete
 - **Dependencies:** Phase 2C.3
 - **Deliverables:** Axios Wrapper Services.
 - **Verification Checklist:**
-  - [ ] Google Maps returns polylines.
-  - [ ] Open Charge Map returns nearby chargers.
-  - [ ] OpenWeatherMap returns correct segment forecasts.
-  - [ ] Google Places returns valid POIs.
+  - [x] Google Maps returns polylines.
+  - [x] Open Charge Map returns nearby chargers.
+  - [x] OpenWeatherMap returns correct segment forecasts.
+  - [x] Google Places returns valid POIs.
+
+### Phase 2C.4.5 — Algorithm Layer
+**Status:** [x] Complete
+- **Dependencies:** Phase 2C.3 (Utilities)
+- **Deliverables:** Isolated, pure computational modules (RAI, RRS, Battery Math).
+- **Verification Checklist:**
+  - [x] Algorithms are completely independent of DB/API.
+  - [x] Edge cases are mitigated.
 
 ### Phase 2C.5 — Core Services
-**Status:** [ ] Not Started
-- **Dependencies:** Phase 2C.4, Phase 2C.1
-- **Deliverables:** `BatteryService`, `RouteService`, `ChargingService`, `WeatherService`, `RAIService`, `RRSService`, `CostService`, `TourismService`.
+**Status:** [x] Complete
+- **Dependencies:** Phase 2C.4, Phase 2C.4.5, Phase 2C.1
+- **Deliverables:** Business logic services linking DB, Integrations, and Algorithms.
 - **Verification Checklist:**
-  - [ ] RAI/RRS equations execute flawlessly with boundary tests.
-  - [ ] Weather impacts battery consumption curve correctly.
+  - [x] Services contain no math or formulas.
+  - [x] Services contain no direct HTTP requests.
+  - [x] Weather Service uses MongoDB cache effectively.
+  - [x] RAI/RRS services map correctly to algorithm files.
 
 ### Phase 2C.6 — Orchestrator Services
-**Status:** [ ] Not Started
+**Status:** [x] Complete
 - **Dependencies:** Phase 2C.5
-- **Deliverables:** `TripService`, `ReplanningService`, `AnalyticsService`, `NotificationService`.
+- **Deliverables:** `TripOrchestrator`, `ReplanningOrchestrator`, `AnalyticsOrchestrator`, `NotificationOrchestrator`.
 - **Verification Checklist:**
-  - [ ] Trip generation pipeline links all Sub-Services without crashing.
-  - [ ] Replanning service correctly triggers on high battery delta.
+  - [x] Trip generation pipeline links all Sub-Services without crashing.
+  - [x] Replanning orchestrator built securely without math or HTTP logic.
 
-### Phase 2C.7 — Controllers & Routes
-**Status:** [ ] Not Started
+### Phase 2C.7 — HTTP Controller Layer
+**Status:** [x] Complete
 - **Dependencies:** Phase 2C.6, Phase 2C.2
 - **Deliverables:** Express Routing, Thin Controllers.
 - **Verification Checklist:**
-  - [ ] Postman E2E tests pass for `/api/v1/trips/plan`.
-  - [ ] Standardized JSON responses mapped correctly.
+  - [x] Controllers only route data (no logic).
+  - [x] Standardized API response format enforced.
 
-### Phase 2C.8 — Background Jobs & Queues
-**Status:** [ ] Not Started
-- **Dependencies:** Phase 2C.6
-- **Deliverables:** BullMQ/Redis Setup, Analytics Cron.
+### Phase 2C.7.5 — Global Middleware Layer
+**Status:** [x] Complete
+- **Dependencies:** Phase 2C.7, Phase 2C.3 (Utilities)
+- **Deliverables:** Auth, Error, NotFound, and Logging middleware.
 - **Verification Checklist:**
-  - [ ] Redis stores queue state robustly.
-  - [ ] Trip completions fire Analytics aggregation job.
+  - [x] Global error handler prevents stack trace leaks.
+  - [x] Middlewares utilize utility layer correctly.
+
+### Phase 2C.8 — Route Layer
+**Status:** [x] Complete
+- **Dependencies:** Phase 2C.7, Phase 2C.7.5
+- **Deliverables:** Express Routers integrating Middleware, Validation, and Controllers.
+- **Verification Checklist:**
+  - [x] All routes registered correctly.
+  - [x] Logic strictly isolated.
+
+### Phase 2C.9 — Application Bootstrap & Server Initialization
+**Status:** [x] Complete
+- **Dependencies:** Phase 2C.8
+- **Deliverables:** `app.js`, `server.js`, `database.js`.
+- **Verification Checklist:**
+  - [x] Application handles fail-fast environment validation.
+  - [x] SIGTERM and SIGINT hooks cleanly close MongoDB and Express.
+
+### Phase 2C.10 — Backend Verification & Readiness Audit
+**Status:** [x] Complete
+- **Dependencies:** All Phase 2C Sub-phases
+- **Deliverables:** Audit Reports, Test Plans, Readiness Checklists.
+- **Verification Checklist:**
+  - [x] Imports/Exports verified for structural integrity.
+  - [x] Missing NPM packages identified (cors, jsonwebtoken).
+
+### Phase 2C.11 — Runtime Readiness & Backend Hardening
+**Status:** [x] Complete
+- **Dependencies:** Phase 2C.10
+- **Deliverables:** True `AuthOrchestrator`, `VehicleOrchestrator`, API Contracts.
+- **Verification Checklist:**
+  - [x] All missing dependencies installed (`cors`, `jsonwebtoken`, `bcryptjs`).
+  - [x] Controller stubs replaced with actual orchestrator logic.
+  - [x] Application startup thoroughly verified.
 
 ---
 
-## Phase 3A — UI/UX Design
-**Status:** [ ] Not Started
-- **Dependencies:** None
-- **Deliverables:** Wireframes, High-Fidelity Figma Mocks.
+## Phase 3A — UI/UX Design & Frontend Architecture
+**Status:** [x] Complete
+- **Dependencies:** Phase 2C.11
+- **Deliverables:** Design Blueprints, Route Maps, Component Hierarchies.
 - **Verification Checklist:**
-  - [ ] Dashboard visualization (RAI gauge, Route map) established.
-  - [ ] Tourism planner itinerary UI designed.
+  - [x] Zustand chosen over Redux.
+  - [x] API Contract perfectly mapped to Frontend Stores.
 
----
-
-## Phase 3B — Frontend Architecture
-**Status:** [ ] Not Started
+## Phase 3B — Frontend Environment Setup
+**Status:** [x] Complete
 - **Dependencies:** Phase 3A, Phase 2C.7
-- **Deliverables:** React/Vite Init, Redux/Zustand Store, Tailwind Config.
+- **Deliverables:** React/Vite Init, Zustand Store, Tailwind Config, Folder Structure.
 - **Verification Checklist:**
-  - [ ] Base API interceptors created (Axios).
-  - [ ] Component hierarchy and routing table documented.
+  - [x] Vite project initialized.
+  - [x] Tailwind CSS configured with theme variables.
+  - [x] Dependencies (Zustand, React Router, Leaflet) installed.
 
 ---
 

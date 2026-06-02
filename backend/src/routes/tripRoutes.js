@@ -1,0 +1,14 @@
+const express = require('express');
+const router = express.Router();
+
+const TripController = require('../controllers/TripController');
+const validateRequest = require('../middleware/validateRequest');
+const { tripPlanningValidation, telemetryUpdateValidation } = require('../validators/trips');
+const authMiddleware = require('../middleware/authMiddleware');
+
+// Route Registry
+router.post('/plan', authMiddleware, validateRequest(tripPlanningValidation), TripController.createTripPlan);
+router.put('/:id/replan', authMiddleware, validateRequest(telemetryUpdateValidation), TripController.replanTrip);
+router.get('/:id', authMiddleware, TripController.getTripDetails);
+
+module.exports = router;

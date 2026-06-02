@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --color-primary: #3b82f6; /* Electric blue placeholder */
+  --color-secondary: #10b981; /* Neon green placeholder */
+  --color-background: #111827; /* Obsidian dark placeholder */
+  --color-surface: rgba(255, 255, 255, 0.05); /* Glass surface placeholder */
+}
+
+body {
+  background-color: var(--color-background);
+  color: #ffffff;
+}
