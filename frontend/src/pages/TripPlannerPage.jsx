@@ -1,8 +1,144 @@
+import React, { useState } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { useTripStore } from '../stores/useTripStore';
+import { useUIStore } from '../stores/useUIStore';
+
+import SectionHeader from '../components/common/SectionHeader';
+import Card from '../components/common/Card';
+import Input from '../components/forms/Input';
+import Select from '../components/forms/Select';
+import Button from '../components/common/Button';
+
+import { MapPin, Battery, Route, Compass, Navigation } from 'lucide-react';
+
 const TripPlannerPage = () => {
+  const navigate = useNavigate();
+  const { setTripPayload, planTrip, isPlanning } = useTripStore();
+  const { showToast } = useUIStore();
+
+  const [origin, setOrigin] = useState('');
+  const [destination, setDestination] = useState('');
+  const [soc, setSoc] = useState(80);
+  const [tripMode, setTripMode] = useState('BALANCED');
+
+  const tripModeOptions = [
+    { value: 'BALANCED', label: 'Balanced (Recommended)' },
+    { value: 'FASTEST', label: 'Fastest Route' },
+    { value: 'SCENIC', label: 'Scenic / Tourism' },
+    { value: 'CHEAPEST', label: 'Cheapest Charging' }
+  ];
+
+  const handlePlanTrip = async (e) => {
+    e.preventDefault();
+    if (!origin || !destination) {
+      showToast('Please provide an origin and destination.', 'error');
+      return;
+    }
+
+    try {
+      setTripPayload({
+        origin,
+        destination,
+        current_soc: Number(soc),
+        trip_mode: tripMode
+      });
+      await planTrip();
+      showToast('Trip calculated successfully!', 'success');
+      navigate('/trips/results');
+    } catch (err) {
+      showToast(err || 'Failed to calculate trip.', 'error');
+    }
+  };
+
   return (
-    <div className="p-8 text-center">
-      <h1 className="text-3xl font-bold">Trip Planner Page</h1>
-      <p className="mt-4 text-gray-400">Placeholder for TripPlannerPage component.</p>
+    <div className="animate-in fade-in duration-500">
+      <div className="mb-10 mt-6">
+        <h1 className="text-4xl font-black text-white mb-2 tracking-tighter">
+          Trip Intelligence
+        </h1>
+        <p className="text-gray-400 text-sm font-medium tracking-wide">
+          Input your parameters to generate an optimized EV-Assist route.
+        </p>
+      </div>
+
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-16">
+        <div className="lg:col-span-8">
+          <SectionHeader title="Route Parameters" subtitle="Define your journey" />
+          <Card className="p-6 md:p-8">
+            <form onSubmit={handlePlanTrip} className="space-y-6">
+              
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <Input 
+                  label="Origin" 
+                  placeholder="e.g. San Francisco, CA" 
+                  icon={MapPin} 
+                  value={origin}
+                  onChange={(e) => setOrigin(e.target.value)}
+                  required
+                />
+                <Input 
+                  label="Destination" 
+                  placeholder="e.g. Los Angeles, CA" 
+                  icon={MapPin} 
+                  value={destination}
+                  onChange={(e) => setDestination(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                <Input 
+                  label="Current Battery SOC (%)" 
+                  type="number" 
+                  min="5" 
+                  max="100"
+                  icon={Battery} 
+                  value={soc}
+                  onChange={(e) => setSoc(e.target.value)}
+                  required
+                />
+                <Select 
+                  label="Optimization Mode" 
+                  icon={Route} 
+                  options={tripModeOptions}
+                  value={tripMode}
+                  onChange={(e) => setTripMode(e.target.value)}
+                />
+              </div>
+
+              <div className="pt-4 border-t border-white/[0.05] flex justify-end">
+                <Button 
+                  type="submit" 
+                  disabled={isPlanning} 
+                  className="px-8 shadow-[0_0_20px_rgba(59,130,246,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.5)] group"
+                >
+                  {isPlanning ? (
+                    'Analyzing topography & chargers...'
+                  ) : (
+                    <>
+                      <Navigation size={18} className="mr-2 group-hover:translate-x-1 transition-transform" />
+                      Generate Route
+                    </>
+                  )}
+                </Button>
+              </div>
+
+            </form>
+          </Card>
+        </div>
+
+        <div className="lg:col-span-4 space-y-6 mt-14 lg:mt-0">
+           <Card className="p-6 border-primary/20 bg-primary/5">
+             <div className="flex items-center space-x-3 mb-3">
+               <Compass className="text-primary" size={20} />
+               <h3 className="text-white font-bold tracking-tight">Smart Routing</h3>
+             </div>
+             <p className="text-sm text-gray-400 leading-relaxed">
+               Our system calculates elevation changes, real-time weather drag, and optimal charging stops to ensure you arrive with exactly your desired reserve battery.
+             </p>
+           </Card>
+        </div>
+      </div>
     </div>
   );
 };

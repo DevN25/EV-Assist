@@ -5,10 +5,8 @@ const { successResponse } = require('../utils/response');
 const TripController = {
   createTripPlan: async (req, res, next) => {
     try {
-      // req.body is completely sanitized by tripPlanningValidation Zod schema
-      const tripPlan = await TripOrchestrator.generateTripPlan(req.body);
+      const tripPlan = await TripOrchestrator.generateTripPlan(req.user.id, req.body);
       
-      // Format success JSON payload
       return successResponse(res, tripPlan, 201);
     } catch (error) {
       // Handled cleanly by global error middleware (captures AppError thrown by Orchestrator)

@@ -12,8 +12,8 @@
  * SECTION G — Computational Complexity: O(1)
  */
 
-const { RAI_WEIGHTS } = require('../../utils/constants');
-const { normalizeScore } = require('../../utils/math');
+const { RAI_WEIGHTS } = require('../utils/constants');
+const { normalizeScore } = require('../utils/math');
 
 const calculateRAI = (inputs) => {
   if (inputs.current_margin_pct <= 0) return 100;

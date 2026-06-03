@@ -8,11 +8,16 @@ const RAIService = require('../services/RAIService');
 const RRSService = require('../services/RRSService');
 const { logInfo, logError } = require('../utils/logging');
 const { AppError } = require('../utils/errors');
+const PreferenceOrchestrator = require('./PreferenceOrchestrator');
 
 const TripOrchestrator = {
-  generateTripPlan: async (tripPayload) => {
+  generateTripPlan: async (userId, tripPayload) => {
     try {
       logInfo('TripOrchestrator', 'Initiating End-to-End Trip Generation pipeline');
+      
+      // 0. Fetch User Preferences to fill gaps
+      const userPrefs = await PreferenceOrchestrator.getUserPreferences(userId);
+      const targetSoc = tripPayload.target_soc || userPrefs?.default_battery_reserve_pct || 20;
       
       // 1. Route Generation
       const route = await RouteService.getPrimaryRoute(tripPayload.origin, tripPayload.destination);

@@ -12,7 +12,7 @@
  * SECTION G — Computational Complexity: O(1)
  */
 
-const { RRS_WEIGHTS } = require('../../utils/constants');
+const { RRS_WEIGHTS } = require('../utils/constants');
 
 const calculateRRS = (max_gap_km, vehicle_range_km, average_uptime_pct, fast_charger_ratio, density_score) => {
   if (max_gap_km >= vehicle_range_km) return 0; // Structurally impossible

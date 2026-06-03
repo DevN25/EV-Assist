@@ -21,10 +21,11 @@ const AuthOrchestrator = {
       const user = await User.create({
         full_name: userData.full_name,
         email: userData.email,
-        password_hash: hashedPassword,
-        preferred_cost_level: userData.preferred_cost_level || 'MEDIUM',
-        family_friendly_default: userData.family_friendly_default || false
+        password_hash: hashedPassword
       });
+
+      const PreferenceOrchestrator = require('./PreferenceOrchestrator');
+      await PreferenceOrchestrator.initializeUser(user._id);
 
       return { id: user._id, email: user.email, full_name: user.full_name };
     } catch (error) {
@@ -66,7 +67,11 @@ const AuthOrchestrator = {
     try {
       const user = await User.findById(userId).select('-password_hash');
       if (!user) throw new AppError('User not found', 404, 'NOT_FOUND');
-      return user;
+      
+      const PreferenceOrchestrator = require('./PreferenceOrchestrator');
+      const preferences = await PreferenceOrchestrator.getUserPreferences(userId);
+      
+      return { ...user.toObject(), preferences };
     } catch (error) {
        logError('AuthOrchestrator', 'Failed to fetch profile', error);
        if (error instanceof AppError) throw error;

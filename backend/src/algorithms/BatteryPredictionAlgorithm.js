@@ -12,7 +12,7 @@
  * SECTION G — Computational Complexity: O(1)
  */
 
-const { WEATHER_COEFFICIENTS } = require('../../utils/constants');
+const { WEATHER_COEFFICIENTS } = require('../utils/constants');
 
 const predictConsumption = (distance_km, base_efficiency_wh_km, elevation_delta_m, temp_c, is_raining) => {
   let multiplier = 1.0;

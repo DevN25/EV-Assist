@@ -1,7 +1,7 @@
 // Ensure dotenv runs before anything else so env.js can pick up the values
 require('dotenv').config();
 
-const { env } = require('./config/env'); // Fail-fast Zod validation of process.env
+const env = require('./config/env'); // Fail-fast Zod validation of process.env
 const app = require('./app');
 const { connectDB, disconnectDB } = require('./config/database');
 const { logInfo, logError } = require('./utils/logging');
