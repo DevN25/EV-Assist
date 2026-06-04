@@ -5,8 +5,12 @@ export const useTripStore = create((set) => ({
   currentTripPayload: {
     origin: null,
     destination: null,
+    vehicle_id: null,
     current_soc: null,
-    trip_mode: 'BALANCED'
+    trip_mode: 'BALANCED',
+    estimated_distance_km: null,
+    estimated_duration_hrs: null,
+    estimated_energy_kwh: null
   },
   routeResults: null,
   isPlanning: false,

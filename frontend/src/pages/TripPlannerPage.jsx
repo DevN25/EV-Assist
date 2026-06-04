@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useTripStore } from '../stores/useTripStore';
+import { useVehicleStore } from '../stores/useVehicleStore';
 import { useUIStore } from '../stores/useUIStore';
 
 import SectionHeader from '../components/common/SectionHeader';
@@ -8,16 +9,20 @@ import Card from '../components/common/Card';
 import Input from '../components/forms/Input';
 import Select from '../components/forms/Select';
 import Button from '../components/common/Button';
+import LocationAutocomplete from '../components/forms/LocationAutocomplete';
+import { RouteService } from '../services/RouteService';
+import { TripPlanningService } from '../services/TripPlanningService';
 
 import { MapPin, Battery, Route, Compass, Navigation } from 'lucide-react';
 
 const TripPlannerPage = () => {
   const navigate = useNavigate();
   const { setTripPayload, planTrip, isPlanning } = useTripStore();
+  const { activeVehicleId, vehicles } = useVehicleStore();
   const { showToast } = useUIStore();
 
-  const [origin, setOrigin] = useState('');
-  const [destination, setDestination] = useState('');
+  const [origin, setOrigin] = useState(null);
+  const [destination, setDestination] = useState(null);
   const [soc, setSoc] = useState(80);
   const [tripMode, setTripMode] = useState('BALANCED');
 
@@ -35,12 +40,31 @@ const TripPlannerPage = () => {
       return;
     }
 
+    if (!activeVehicleId) {
+      showToast('Please select a vehicle in your Garage first.', 'error');
+      return;
+    }
+
     try {
+      const activeVehicle = vehicles.find(v => v._id === activeVehicleId);
+      
+      const originCoords = { lat: origin.latitude, lon: origin.longitude };
+      const destCoords = { lat: destination.latitude, lon: destination.longitude };
+      
+      const routeBase = await RouteService.getRoute(originCoords, destCoords);
+      const availableEnergy = TripPlanningService.calculateAvailableEnergy(activeVehicle, Number(soc));
+      const reachableDist = TripPlanningService.calculateReachableDistance(activeVehicle, availableEnergy);
+      const requiredEnergy = TripPlanningService.estimateEnergyRequired(activeVehicle, routeBase.distance_km);
+
       setTripPayload({
-        origin,
-        destination,
+        origin: origin,
+        destination: destination,
+        vehicle_id: activeVehicleId,
         current_soc: Number(soc),
-        trip_mode: tripMode
+        trip_mode: tripMode,
+        estimated_distance_km: routeBase.distance_km,
+        estimated_duration_hrs: routeBase.duration_hrs,
+        estimated_energy_kwh: requiredEnergy
       });
       await planTrip();
       showToast('Trip calculated successfully!', 'success');
@@ -68,20 +92,18 @@ const TripPlannerPage = () => {
             <form onSubmit={handlePlanTrip} className="space-y-6">
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-                <Input 
+                <LocationAutocomplete 
                   label="Origin" 
-                  placeholder="e.g. San Francisco, CA" 
-                  icon={MapPin} 
+                  placeholder="e.g. Mumbai, Maharashtra" 
                   value={origin}
-                  onChange={(e) => setOrigin(e.target.value)}
+                  onChange={(val) => setOrigin(val)}
                   required
                 />
-                <Input 
+                <LocationAutocomplete 
                   label="Destination" 
-                  placeholder="e.g. Los Angeles, CA" 
-                  icon={MapPin} 
+                  placeholder="e.g. Pune, Maharashtra" 
                   value={destination}
-                  onChange={(e) => setDestination(e.target.value)}
+                  onChange={(val) => setDestination(val)}
                   required
                 />
               </div>

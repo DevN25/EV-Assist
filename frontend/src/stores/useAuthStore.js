@@ -16,7 +16,7 @@ export const useAuthStore = create((set) => ({
       
       // Fetch profile immediately after login
       const profileResponse = await authService.getProfile();
-      set({ user: profileResponse.data, isAuthenticated: true, isLoading: false });
+      set({ user: profileResponse.data.profile, isAuthenticated: true, isLoading: false });
     } catch (error) {
       set({ error, isLoading: false, isAuthenticated: false });
       throw error;
@@ -49,7 +49,7 @@ export const useAuthStore = create((set) => ({
 
     try {
       const response = await authService.getProfile();
-      set({ user: response.data, isAuthenticated: true, isLoading: false });
+      set({ user: response.data.profile, isAuthenticated: true, isLoading: false });
     } catch (error) {
       // Token is likely invalid or expired. Interceptor already removed it.
       set({ user: null, isAuthenticated: false, isLoading: false });

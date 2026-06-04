@@ -1,0 +1,45 @@
+Brand,Model,Variant,Car Body Type,Segment,Battery Capacity (kWh),Number of Cells,Efficiency (Wh/km),Range (km),Fast Charging Power (kW),Fast Charge Port Type,Top Speed (km/h),0–100 km/h Acceleration (s),Torque (Nm),Towing Capacity (kg),Cargo Volume (L),Seats,Length (mm),Width (mm),Height (mm),Drivetrain
+Tata,Nexon EV,Empowered,SUV,Compact,40.5,,140,465,50,CCS2,150,8.9,215,,,5,3995,1804,1620,FWD
+Tata,Nexon EV,Fearless,SUV,Compact,40.5,,140,465,50,CCS2,150,8.9,215,,,5,3995,1804,1620,FWD
+Tata,Nexon EV,Creative,SUV,Compact,30,,135,325,50,CCS2,120,9.2,215,,,5,3995,1804,1620,FWD
+Tata,Nexon EV,Smart,SUV,Compact,30,,135,325,50,CCS2,120,9.2,215,,,5,3995,1804,1620,FWD
+Tata,Punch EV,Adventure,SUV,Compact,25,,125,315,50,CCS2,140,11.5,114,,,5,3827,1742,1615,FWD
+Tata,Punch EV,Empowered,SUV,Compact,35,,130,421,50,CCS2,140,9.5,190,,,5,3827,1742,1615,FWD
+Tata,Punch EV,Empowered+,SUV,Compact,35,,130,421,50,CCS2,140,9.5,190,,,5,3827,1742,1615,FWD
+Tata,Curvv EV,Accomplished,SUV,Midsize,55,,145,585,60,CCS2,160,8.6,215,,,5,4308,1810,1630,FWD
+Tata,Curvv EV,Empowered,SUV,Midsize,55,,145,585,60,CCS2,160,8.6,215,,,5,4308,1810,1630,FWD
+Tata,Harrier EV,Fearless,SUV,Midsize,60,,160,500,80,CCS2,180,7.5,350,,,5,4600,1890,1700,AWD
+Tata,Harrier EV,Empowered,SUV,Midsize,60,,160,500,80,CCS2,180,7.5,350,,,5,4600,1890,1700,AWD
+BYD,Atto 3,Dynamic,SUV,Midsize,49.9,,156,345,70,CCS2,160,7.3,310,,,5,4455,1875,1615,FWD
+BYD,Atto 3,Premium,SUV,Midsize,60.48,,160,420,80,CCS2,160,7.3,310,,,5,4455,1875,1615,FWD
+BYD,Atto 3,Superior,SUV,Midsize,60.48,,160,420,80,CCS2,160,7.3,310,,,5,4455,1875,1615,FWD
+BYD,Seal,Dynamic,Sedan,Executive,61.44,,155,510,110,CCS2,190,7.5,310,,,5,4800,1890,1460,RWD
+BYD,Seal,Premium,Sedan,Executive,82.56,,160,650,150,CCS2,190,5.9,360,,,5,4800,1890,1460,RWD
+BYD,Seal,Performance,Sedan,Executive,82.56,,175,580,150,CCS2,240,3.8,670,,,5,4800,1890,1460,AWD
+BYD,Dolphin,Active,Hatchback,Compact,44.9,,152,340,60,CCS2,150,12.3,180,,,5,4290,1770,1570,FWD
+BYD,Dolphin,Boost,Hatchback,Compact,44.9,,152,310,60,CCS2,160,7.0,290,,,5,4290,1770,1570,FWD
+BYD,Dolphin,Comfort,Hatchback,Compact,60.4,,159,427,88,CCS2,160,7.0,290,,,5,4290,1770,1570,FWD
+BYD,Dolphin,Design,Hatchback,Compact,60.4,,159,427,88,CCS2,160,7.0,290,,,5,4290,1770,1570,FWD
+BYD,Sealion,Advanced,SUV,Midsize,71.8,,165,550,115,CCS2,190,7.5,310,,,5,4770,1890,1620,RWD
+BYD,Sealion,Premium,SUV,Midsize,80.6,,170,610,150,CCS2,200,6.0,360,,,5,4770,1890,1620,RWD
+Tesla,Model 3,Standard Range RWD,Sedan,Executive,57.5,,132,513,170,CCS2,201,6.1,420,,,5,4720,1849,1441,RWD
+Tesla,Model 3,Long Range AWD,Sedan,Executive,75,,140,629,250,CCS2,201,4.4,493,,,5,4720,1849,1441,AWD
+Tesla,Model 3,Performance,Sedan,Executive,75,,167,528,250,CCS2,261,3.1,660,,,5,4720,1849,1441,AWD
+Tesla,Model Y,RWD,SUV,Executive,57.5,,157,455,170,CCS2,217,6.9,420,,,5,4751,1921,1624,RWD
+Tesla,Model Y,Long Range AWD,SUV,Executive,75,,169,533,250,CCS2,217,5.0,493,,,5,4751,1921,1624,AWD
+Tesla,Model Y,Performance,SUV,Executive,75,,173,514,250,CCS2,250,3.7,660,,,5,4751,1921,1624,AWD
+Tesla,Model S,Dual Motor,Sedan,Luxury,95,,175,723,250,CCS2,250,3.2,670,,,5,4970,1964,1445,AWD
+Tesla,Model S,Plaid,Sedan,Luxury,95,,187,600,250,CCS2,322,2.1,1020,,,5,4970,1964,1445,AWD
+Tesla,Model X,Dual Motor,SUV,Luxury,95,,208,576,250,CCS2,250,3.9,670,,,5,5036,1999,1684,AWD
+Tesla,Model X,Plaid,SUV,Luxury,95,,214,543,250,CCS2,262,2.6,1020,,,5,5036,1999,1684,AWD
+Hyundai,IONIQ 5,SE Standard Range,SUV,Midsize,58,,167,354,233,CCS2,185,8.5,350,,,5,4635,1890,1605,RWD
+Hyundai,IONIQ 5,SE,SUV,Midsize,77.4,,170,488,233,CCS2,185,7.3,350,,,5,4635,1890,1605,RWD
+Hyundai,IONIQ 5,SEL,SUV,Midsize,77.4,,170,488,233,CCS2,185,7.3,350,,,5,4635,1890,1605,RWD
+Hyundai,IONIQ 5,Limited,SUV,Midsize,77.4,,185,418,233,CCS2,185,5.1,605,,,5,4635,1890,1605,AWD
+Hyundai,IONIQ 6,SE Standard Range,Sedan,Midsize,53,,150,386,233,CCS2,185,8.8,350,,,5,4855,1880,1495,RWD
+Hyundai,IONIQ 6,SE,Sedan,Midsize,77.4,,140,581,233,CCS2,185,7.4,350,,,5,4855,1880,1495,RWD
+Hyundai,IONIQ 6,SEL,Sedan,Midsize,77.4,,140,581,233,CCS2,185,7.4,350,,,5,4855,1880,1495,RWD
+Hyundai,IONIQ 6,Limited,Sedan,Midsize,77.4,,155,509,233,CCS2,185,5.1,605,,,5,4855,1880,1495,AWD
+Hyundai,Kona Electric,SE,SUV,Compact,48.6,,145,317,100,CCS2,167,9.9,255,,,5,4355,1825,1575,FWD
+Hyundai,Kona Electric,SEL,SUV,Compact,64.8,,155,418,100,CCS2,167,7.9,255,,,5,4355,1825,1575,FWD
+Hyundai,Kona Electric,Limited,SUV,Compact,64.8,,155,418,100,CCS2,167,7.9,255,,,5,4355,1825,1575,FWD

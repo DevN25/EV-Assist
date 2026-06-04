@@ -27,6 +27,42 @@ const VehicleController = {
     } catch (error) {
       next(error);
     }
+  },
+
+  getAllVehicles: async (req, res, next) => {
+    try {
+      const vehicles = await VehicleOrchestrator.getAllVehicles(req.user.id);
+      return successResponse(res, { vehicles }, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  deleteVehicle: async (req, res, next) => {
+    try {
+      await VehicleOrchestrator.deleteVehicle(req.user.id, req.params.id);
+      return successResponse(res, { message: 'Vehicle deleted successfully' }, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  setDefaultVehicle: async (req, res, next) => {
+    try {
+      const vehicle = await VehicleOrchestrator.setDefaultVehicle(req.user.id, req.params.id);
+      return successResponse(res, { message: 'Default vehicle updated', vehicle }, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  getMetadata: async (req, res, next) => {
+    try {
+      const dataset = await VehicleOrchestrator.getMetadataDataset();
+      return successResponse(res, { dataset }, 200);
+    } catch (error) {
+      next(error);
+    }
   }
 };
 
