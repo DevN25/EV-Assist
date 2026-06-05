@@ -18,9 +18,20 @@ axiosRetry(client, {
 const GoogleMapsClient = {
   getDirections: async (origin, destination, waypoints = []) => {
     try {
-      logInfo('GoogleMapsClient', `Fetching directions from ${origin} to ${destination}`);
+      const originName = typeof origin === 'object' && origin !== null ? origin.displayName : origin;
+      const destinationName = typeof destination === 'object' && destination !== null ? destination.displayName : destination;
+      
+      const originParam = typeof origin === 'object' && origin !== null && origin.latitude && origin.longitude 
+        ? `${origin.latitude},${origin.longitude}` 
+        : originName;
+        
+      const destParam = typeof destination === 'object' && destination !== null && destination.latitude && destination.longitude 
+        ? `${destination.latitude},${destination.longitude}` 
+        : destinationName;
+
+      logInfo('GoogleMapsClient', `Fetching directions from ${originName} to ${destinationName}`);
       const response = await client.get('/directions/json', {
-        params: { origin, destination, waypoints: waypoints.join('|'), alternatives: true }
+        params: { origin: originParam, destination: destParam, waypoints: waypoints.join('|'), alternatives: true }
       });
       return response.data;
     } catch (error) {

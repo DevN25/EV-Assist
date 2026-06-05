@@ -20,8 +20,11 @@ const ChargingService = {
       
       return recommendedStations;
     } catch (error) {
-      logError('ChargingService', 'Error orchestrating charger recommendations', error);
-      throw error;
+      logError('ChargingService', 'Error orchestrating charger recommendations, applying fallback', error.message || error);
+      return {
+        chargers: [],
+        source: "fallback"
+      };
     }
   }
 };

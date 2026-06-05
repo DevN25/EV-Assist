@@ -37,8 +37,17 @@ const WeatherService = {
 
       return newCache;
     } catch (error) {
-      logError('WeatherService', 'Error orchestrating weather retrieval', error);
-      throw error;
+      logError('WeatherService', 'Error orchestrating weather retrieval, applying fallback', error.message || error);
+      
+      const fallbackWeather = {
+        location: { type: 'Point', coordinates: [lng, lat] },
+        temperature_c: 28,
+        precipitation_mm: 0,
+        weather_conditions: 'Clear',
+        source: 'fallback'
+      };
+
+      return fallbackWeather;
     }
   }
 };

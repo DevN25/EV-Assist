@@ -6,7 +6,9 @@ const { AppError } = require('../utils/errors');
 const RouteService = {
   getPrimaryRoute: async (origin, destination, waypoints = []) => {
     try {
-      logInfo('RouteService', `Orchestrating primary route from ${origin} to ${destination}`);
+      const originName = typeof origin === 'object' && origin !== null ? origin.displayName : origin;
+      const destinationName = typeof destination === 'object' && destination !== null ? destination.displayName : destination;
+      logInfo('RouteService', `Orchestrating primary route from ${originName} to ${destinationName}`);
       // Delegate to Integration Client
       const mapData = await GoogleMapsClient.getDirections(origin, destination, waypoints);
       
@@ -25,7 +27,9 @@ const RouteService = {
 
   getAlternativeRoutes: async (origin, destination) => {
     try {
-      logInfo('RouteService', 'Fetching alternative routes for comparison');
+      const originName = typeof origin === 'object' && origin !== null ? origin.displayName : origin;
+      const destinationName = typeof destination === 'object' && destination !== null ? destination.displayName : destination;
+      logInfo('RouteService', `Fetching alternative routes from ${originName} to ${destinationName}`);
       const mapData = await GoogleMapsClient.getDirections(origin, destination);
       
       if (!mapData.routes || mapData.routes.length <= 1) {

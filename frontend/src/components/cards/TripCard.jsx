@@ -1,8 +1,11 @@
+import React, { useState } from 'react';
 import Card from '../common/Card';
 import Button from '../common/Button';
-import { Route, MapPin, Navigation, Banknote, BatteryCharging, ChevronRight } from 'lucide-react';
+import { Route, MapPin, Navigation, Banknote, BatteryCharging, ChevronRight, Zap, Coffee, Utensils, ShoppingBag, Hotel, Car } from 'lucide-react';
 
 const TripCard = ({ trip }) => {
+  const [isExpanded, setIsExpanded] = useState(false);
+
   return (
     <Card className="relative overflow-hidden transition-all duration-[250ms] ease-out hover:border-gray-700/80 hover:border-t-primary/30 group focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none cursor-pointer" tabIndex={0}>
       
@@ -36,12 +39,12 @@ const TripCard = ({ trip }) => {
         <div className="bg-[#050505] p-3 rounded-xl border border-gray-800/40 transition-colors duration-[250ms] group-hover:border-gray-700/60 group-hover:bg-[#060606]">
           <p className="text-[9px] text-gray-500 uppercase tracking-widest mb-1.5 font-bold flex items-center"><BatteryCharging size={10} className="mr-1.5 text-gray-400" /> Stops</p>
           <p className="text-xl font-bold text-white flex items-center tracking-tight">
-            {trip.charging_stops.length}
+            {trip.recommended_charger ? 1 : 0}
           </p>
         </div>
         <div className="bg-[#050505] p-3 rounded-xl border border-gray-800/40 transition-colors duration-[250ms] group-hover:border-gray-700/60 group-hover:bg-[#060606]">
           <p className="text-[9px] text-gray-500 uppercase tracking-widest mb-1.5 font-bold flex items-center"><Banknote size={10} className="mr-1.5 text-gray-400" /> Cost</p>
-          <p className="text-xl font-bold text-white tracking-tight">${trip.estimated_cost || '0.00'}</p>
+          <p className="text-xl font-bold text-white tracking-tight">{new Intl.NumberFormat('en-IN', { style: 'currency', currency: 'INR' }).format((trip.estimated_cost || 0) + (trip.charging_cost_inr || 0))}</p>
         </div>
         <div className="bg-[#050505] p-3 rounded-xl border border-gray-800/40 transition-colors duration-[250ms] group-hover:border-gray-700/60 group-hover:bg-[#060606] relative overflow-hidden">
           <div className="absolute bottom-0 left-0 w-full h-[2px] bg-secondary/50 shadow-[0_0_8px_rgba(34,211,238,0.5)]"></div>
@@ -50,9 +53,83 @@ const TripCard = ({ trip }) => {
         </div>
       </div>
 
-      <Button variant="ghost" className="w-full justify-center border border-gray-800/60 group-hover:bg-white/5 transition-all duration-[250ms] group-hover:border-gray-700 text-xs font-semibold tracking-wide flex items-center relative z-10">
-        Review Route <ChevronRight size={14} className="ml-1 opacity-50 group-hover:opacity-100 transition-opacity" />
+      <Button 
+        onClick={() => setIsExpanded(!isExpanded)}
+        variant="ghost" 
+        className="w-full justify-center border border-gray-800/60 group-hover:bg-white/5 transition-all duration-[250ms] group-hover:border-gray-700 text-xs font-semibold tracking-wide flex items-center relative z-10"
+      >
+        {isExpanded ? 'Hide Route Details' : 'Review Route'} <ChevronRight size={14} className={`ml-1 opacity-50 transition-transform ${isExpanded ? 'rotate-90' : 'group-hover:opacity-100'}`} />
       </Button>
+
+      {isExpanded && trip.route?.legs?.[0]?.steps && (
+        <div className="mt-4 pt-4 border-t border-gray-800/60 relative z-10 max-h-64 overflow-y-auto pr-2 custom-scrollbar">
+          
+          <div className="grid grid-cols-4 gap-2 mb-4">
+             <div className="bg-[#050505] p-2 rounded border border-gray-800/30 text-center">
+               <p className="text-[8px] text-gray-500 uppercase font-bold tracking-widest mb-1">Risk</p>
+               <p className={`text-xs font-bold ${trip.risk_level === 'LOW' ? 'text-green-400' : 'text-orange-400'}`}>{trip.risk_level || 'LOW'}</p>
+             </div>
+             <div className="bg-[#050505] p-2 rounded border border-gray-800/30 text-center">
+               <p className="text-[8px] text-gray-500 uppercase font-bold tracking-widest mb-1">Energy Req</p>
+               <p className="text-xs text-white font-bold">{trip.energy_required_kwh ? trip.energy_required_kwh.toFixed(1) : 0} kWh</p>
+             </div>
+             <div className="bg-[#050505] p-2 rounded border border-gray-800/30 text-center">
+               <p className="text-[8px] text-gray-500 uppercase font-bold tracking-widest mb-1">Arrival SOC</p>
+               <p className="text-xs text-white font-bold">{trip.predicted_arrival_soc ? trip.predicted_arrival_soc.toFixed(0) : 0}%</p>
+             </div>
+             <div className="bg-[#050505] p-2 rounded border border-gray-800/30 text-center">
+               <p className="text-[8px] text-gray-500 uppercase font-bold tracking-widest mb-1">Charge Added</p>
+               <p className="text-xs text-secondary font-bold">{trip.energy_needed_kwh ? trip.energy_needed_kwh.toFixed(1) : 0} kWh</p>
+             </div>
+          </div>
+
+          {trip.journey_plan && trip.journey_plan.length > 0 && (
+            <div className="mb-6">
+              <p className="text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-3 flex items-center"><Route size={10} className="mr-1.5 text-primary" /> Journey Timeline</p>
+              <div className="space-y-2 relative ml-2 border-l border-gray-800/60 pl-4">
+                {trip.journey_plan.map((stop, idx) => {
+                  const getIcon = (type) => {
+                     if (type === 'START' || type === 'DESTINATION') return <MapPin size={10} />;
+                     if (type === 'DRIVE') return <Car size={10} />;
+                     if (type === 'CAFE') return <Coffee size={10} className="text-secondary" />;
+                     if (type === 'RESTAURANT') return <Utensils size={10} className="text-secondary" />;
+                     if (type === 'MALL') return <ShoppingBag size={10} className="text-secondary" />;
+                     if (type === 'HOTEL') return <Hotel size={10} className="text-secondary" />;
+                     return <Zap size={10} className="text-secondary" />;
+                  };
+
+                  return (
+                    <div key={idx} className="relative flex flex-col bg-[#050505] p-2.5 rounded border border-gray-800/30">
+                      <div className="absolute -left-[23px] top-3 w-2 h-2 rounded-full bg-gray-800 ring-2 ring-[#050505]"></div>
+                      <div className="flex items-center justify-between mb-1">
+                         <div className="font-bold text-white text-[11px] flex items-center">
+                           {getIcon(stop.stop_type)}
+                           <span className="ml-1.5 tracking-wide">{stop.stop_type === 'CHARGE' ? 'Charging Stop' : stop.stop_type}</span>
+                         </div>
+                         <span className="text-[9px] font-bold tracking-widest uppercase text-gray-500">{stop.duration_minutes || stop.charging_duration_minutes || 0} MIN</span>
+                      </div>
+                      <div className="text-[10px] text-gray-400 mt-1 leading-relaxed">{stop.reason || (stop.charger && stop.charger.station_name) || (typeof stop.location === 'string' ? stop.location : 'Waypoint')}</div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <p className="text-[10px] text-gray-500 uppercase tracking-widest font-bold mb-3 flex items-center"><Navigation size={10} className="mr-1.5 text-primary" /> Turn-by-Turn Navigation</p>
+          <div className="space-y-3">
+            {trip.route.legs[0].steps.map((step, idx) => (
+              <div key={idx} className="flex flex-col bg-[#050505] p-2.5 rounded border border-gray-800/30">
+                <p className="text-white text-xs font-medium leading-relaxed" dangerouslySetInnerHTML={{ __html: step.html_instructions }}></p>
+                <div className="flex items-center justify-between mt-2 pt-2 border-t border-gray-800/30">
+                   <span className="text-[9px] text-gray-400 font-bold uppercase tracking-widest">{step.distance?.text}</span>
+                   <span className="text-[9px] text-secondary font-bold uppercase tracking-widest">{step.duration?.text}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
     </Card>
   );
 };

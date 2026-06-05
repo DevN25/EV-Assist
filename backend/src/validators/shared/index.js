@@ -17,8 +17,18 @@ const paginationSchema = z.object({
   limit: z.string().regex(/^\d+$/).transform(Number).default('10')
 });
 
+const locationSchema = z.object({
+  displayName: z.string().min(1, 'Display name is required'),
+  latitude: z.number().min(-90).max(90),
+  longitude: z.number().min(-180).max(180),
+  placeId: z.string().optional(),
+  address: z.string().optional(),
+  source: z.string().optional()
+});
+
 module.exports = {
   coordinateSchema,
   batterySchema,
-  paginationSchema
+  paginationSchema,
+  locationSchema
 };

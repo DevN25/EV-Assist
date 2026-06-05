@@ -28,8 +28,8 @@ const RouteResultsPage = () => {
     );
   }
 
-  // Assuming routeResults contains waypoints or charging_stops
-  const chargers = routeResults.charging_stops || [];
+  // Use the newly integrated EV Intelligence Recommended Charger
+  const chargers = routeResults.recommended_charger ? [routeResults.recommended_charger] : [];
   const tourism = routeResults.tourism_stops || [];
 
   return (
@@ -43,7 +43,7 @@ const RouteResultsPage = () => {
             Route Analysis Complete
           </h1>
           <p className="text-gray-400 text-sm font-medium tracking-wide">
-            Your dynamic trip itinerary with charging logistics.
+            {routeResults.route_summary || 'Your dynamic trip itinerary with charging logistics.'}
           </p>
         </div>
         <div className="mt-4 md:mt-0">
