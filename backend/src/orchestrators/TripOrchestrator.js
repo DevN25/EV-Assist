@@ -12,6 +12,8 @@ const DynamicTariffService = require('../services/DynamicTariffService');
 const ActivityAwareService = require('../services/ActivityAwareService');
 const RouteCorridorService = require('../services/RouteCorridorService');
 const MultiDayJourneyService = require('../services/MultiDayJourneyService');
+const FuzzyAHPService = require('../services/FuzzyAHPService');
+const TopsisService = require('../services/TopsisService');
 
 const { logInfo, logError } = require('../utils/logging');
 const { AppError } = require('../utils/errors');
@@ -80,75 +82,103 @@ const TripOrchestrator = {
 
         if (charging_required) {
           // ROUTE CORRIDOR ENGINE
-          // Extract encoded polyline from Google Maps route
           const routePolyline = rt.overview_polyline?.points;
           const corridorChargers = RouteCorridorService.filterChargersInCorridor(chargersArray, routePolyline, 5);
           
-          // CHARGER DISCOVERY & RANKING
+          // CANDIDATE GENERATION LAYER
+          // Evaluate all corridor chargers to generate a deterministic CandidateGenerationScore
+          const generatedCandidates = [];
+          
           for (const station of corridorChargers) {
              const powerKw = station.connectors ? Math.max(...station.connectors.map(c => c.power_kw || 0), 0) : (station.max_power_kw || 50);
-             // Use actual geospatial values calculated by RouteCorridorService
              const distRouteKm = station.distance_from_route_km || 0;
              const detourKm = station.detour_distance_km || 0;
              const reliability = station.reliability || 80;
              const network = station.operator || 'Unknown';
+             
+             // OpenChargeMap operational status
+             const isOperational = station.StatusType?.IsOperational === true ? 100 : (station.StatusType?.IsOperational === false ? 0 : 80);
+
+             // Deterministic score logic
+             const powerScore = Math.min(100, (powerKw / 350) * 100);
+             const detourScore = Math.max(0, 100 - (detourKm * 5));
+             const operationalScore = isOperational;
+
+             const candidateGenerationScore = (0.50 * powerScore) + (0.30 * detourScore) + (0.20 * operationalScore);
 
              // CHARGING CURVE SIMULATION
              const chargeMath = ChargingCurveService.calculateChargingSession(vehicle, powerKw, Math.max(0, predArrivalSoc), TARGET_SOC, batteryCapacityKwh);
-             
              // DYNAMIC TARIFF ENGINE
              const chargeCost = DynamicTariffService.calculateCost(chargeMath.energy_added_kwh, network);
 
-             // ACTIVITY-AWARE CHARGING OPTIMIZATION (Simulation for now due to async load inside loops)
-             // We do a fast mock simulation of ActivityAwareService to save Google Places API calls during bulk route evaluation
-             const activitySimScore = 80 + (Math.random() * 20); // 80-100 score
-             
-             const distScore = Math.max(0, 100 - (distRouteKm * 10)); // 40%
-             const powerScore = Math.min(100, (powerKw / 350) * 100); // 30%
-             const relScore = reliability; // 20%
-             const detourScore = Math.max(0, 100 - (detourKm * 5)); // 10%
-             
-             const baseRecScore = (distScore * 0.40) + (powerScore * 0.30) + (relScore * 0.20) + (detourScore * 0.10);
-             // Final score blends activity matching
-             const finalChargeScore = (baseRecScore * 0.8) + (activitySimScore * 0.2);
-
-             station.eval_data = {
-               power_kw: powerKw,
-               duration_minutes: chargeMath.duration_minutes,
-               energy_added_kwh: chargeMath.energy_added_kwh,
-               cost_inr: chargeCost,
-               score: parseFloat(finalChargeScore.toFixed(2))
-             };
-             finalRankedChargers.push(station);
+             generatedCandidates.push({
+               station,
+               powerKw,
+               detourKm,
+               reliability,
+               chargeMath,
+               chargeCost,
+               candidate_generation_score: parseFloat(candidateGenerationScore.toFixed(2))
+             });
           }
 
-          finalRankedChargers.sort((a,b) => b.eval_data.score - a.eval_data.score);
+          // Top 10 Candidate Reduction
+          generatedCandidates.sort((a, b) => b.candidate_generation_score - a.candidate_generation_score);
+          const topCandidates = generatedCandidates.slice(0, 10);
 
-          if (finalRankedChargers.length > 0) {
-            const bestCharger = finalRankedChargers[0];
+          // ACTIVITY DISCOVERY LAYER & JOURNEY STOP CANDIDATE GENERATION
+          const journeyStopCandidates = [];
+          
+          for (const cand of topCandidates) {
+            const activityEval = await ActivityAwareService.evaluateChargerActivities(cand.station, cand.chargeMath.duration_minutes);
             
-            // Perform true Activity-Aware Evaluation on the top charger
-            const activityEval = await ActivityAwareService.evaluateChargerActivities(bestCharger, bestCharger.eval_data.duration_minutes);
+            // Construct the exact structure required by TOPSIS
+            journeyStopCandidates.push({
+              stop_type: activityEval.stop_type,
+              charger: {
+                station_name: cand.station.name || cand.station.AddressInfo?.Title || 'Optimal Charger',
+                charger_power_kw: cand.powerKw,
+                distance_from_route_km: cand.station.distance_from_route_km || 0,
+                detour_distance_km: cand.detourKm,
+              },
+              amenity: activityEval.matched_amenity,
+              arrival_soc_at_charger: predArrivalSoc,
+              charging_duration: cand.chargeMath.duration_minutes,
+              charging_cost: cand.chargeCost,
+              activity_match_score: activityEval.activity_match_score,
+              detour_distance: cand.detourKm,
+              reliability_score: cand.reliability,
+              energy_added_kwh: cand.chargeMath.energy_added_kwh,
+              candidate_generation_score: cand.candidate_generation_score
+            });
+          }
+
+          // FUZZY AHP WEIGHTS
+          const fuzzyAHPResult = FuzzyAHPService.generateWeights(tripPayload.trip_mode || 'BALANCED');
+          
+          // TOPSIS RANKING ENGINE
+          const rankedJourneyStops = TopsisService.rankCandidates(journeyStopCandidates, fuzzyAHPResult.weights);
+
+          if (rankedJourneyStops.length > 0) {
+            const bestStop = rankedJourneyStops[0];
             
-            rtChargeDurMins = bestCharger.eval_data.duration_minutes;
-            rtChargeCost = bestCharger.eval_data.cost_inr;
-            rtEnergyNeededKwh = bestCharger.eval_data.energy_added_kwh;
+            rtChargeDurMins = bestStop.charging_duration;
+            rtChargeCost = bestStop.charging_cost;
+            rtEnergyNeededKwh = bestStop.energy_added_kwh;
+            finalRankedChargers = rankedJourneyStops; // Save for payload
             
             finalRecommendedCharger = {
-               station_name: bestCharger.name || bestCharger.AddressInfo?.Title || 'Optimal Charger',
-               charger_power_kw: bestCharger.eval_data.power_kw,
-               distance_from_route_km: bestCharger.distance_from_route_km || 0,
-               detour_distance_km: bestCharger.detour_distance_km || 0,
-               recommendation_score: bestCharger.eval_data.score,
-               recommendation_reason: `Perfectly matches ${activityEval.stop_type} activity duration.`
+               ...bestStop.charger,
+               recommendation_score: bestStop.topsis_score,
+               recommendation_reason: `TOPSIS Mathematical Rank #1. Stop Type: ${bestStop.stop_type}. Activity Match: ${bestStop.activity_match_score}`
             };
 
             // Inject stops
             journeyPlan.push({ stop_type: 'DRIVE', reason: 'Navigate to charging stop', duration_minutes: Math.floor(durMins * 0.6) });
             journeyPlan.push({ 
-              stop_type: activityEval.stop_type, // e.g. CAFE, LUNCH
+              stop_type: bestStop.stop_type, // e.g. CAFE, LUNCH
               charger: finalRecommendedCharger,
-              amenity: activityEval.matched_amenity,
+              amenity: bestStop.amenity,
               charging_duration_minutes: rtChargeDurMins,
               charging_cost_inr: rtChargeCost,
               reason: finalRecommendedCharger.recommendation_reason
@@ -204,6 +234,9 @@ const TripOrchestrator = {
           charging_cost_inr: rtChargeCost,
           recommended_charger: finalRecommendedCharger,
           ranked_chargers: finalRankedChargers,
+          recommended_journey_stop: finalRecommendedCharger, // TOPSIS rank 1
+          ranked_journey_stops: finalRankedChargers, // TOPSIS array
+          topsis_score: finalRecommendedCharger?.recommendation_score || 0,
           journey_plan: journeyPlan,
           is_multi_day: multiDayData.is_multi_day,
           multi_day_plan: multiDayData.days,
@@ -247,6 +280,9 @@ const TripOrchestrator = {
         multi_day_plan: recommended.multi_day_plan,
         recommended_charger: recommended.recommended_charger,
         ranked_chargers: recommended.ranked_chargers,
+        recommended_journey_stop: recommended.recommended_journey_stop,
+        ranked_journey_stops: recommended.ranked_journey_stops,
+        topsis_score: recommended.topsis_score,
         target_soc: TARGET_SOC,
         energy_needed_kwh: recommended.energy_needed_kwh,
         charging_duration_hours: recommended.charging_duration_hours,
