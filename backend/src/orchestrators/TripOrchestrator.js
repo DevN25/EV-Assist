@@ -40,11 +40,55 @@ const TripOrchestrator = {
       const efficiencyKwhPerKm = vehicle.efficiency_kwh_per_100km / 100;
       const currentSoc = tripPayload.current_soc || 100;
       
-      // Fetch common chargers in the general region to prevent API spam
       const originLat = typeof tripPayload.origin === 'object' && tripPayload.origin !== null ? tripPayload.origin.latitude : primaryRoute.legs[0].start_location.lat;
       const originLng = typeof tripPayload.origin === 'object' && tripPayload.origin !== null ? tripPayload.origin.longitude : primaryRoute.legs[0].start_location.lng;
-      const rawChargers = await ChargingService.getOptimalChargers([[originLat, originLng]], true);
-      const chargersArray = Array.isArray(rawChargers) ? rawChargers : (rawChargers.chargers || []);
+
+      // DECODED ROUTE CORRIDOR SAMPLING (PHASE 4A.3 FIX)
+      // Instead of querying just the origin, we sample the route polyline every ~50km to fetch chargers for the entire journey.
+      const routePolyline = primaryRoute.overview_polyline?.points;
+      const decodedPath = RouteCorridorService.decodePolyline(routePolyline);
+      
+      const sampleIntervalKm = 50;
+      let chargersArray = [];
+      let uniqueChargerIds = new Set();
+      let accumulatedDistKm = 0;
+      let nextSampleTargetKm = 0;
+      const pointsToSample = [decodedPath[0]];
+
+      for (let i = 1; i < decodedPath.length; i++) {
+         const dist = RouteCorridorService.haversineDistance(
+             decodedPath[i-1][0], decodedPath[i-1][1], 
+             decodedPath[i][0], decodedPath[i][1]
+         );
+         accumulatedDistKm += dist;
+         
+         if (accumulatedDistKm >= nextSampleTargetKm) {
+             pointsToSample.push(decodedPath[i]);
+             nextSampleTargetKm += sampleIntervalKm;
+         }
+      }
+      
+      // Ensure destination is sampled if far enough from last sample
+      if (accumulatedDistKm > nextSampleTargetKm - sampleIntervalKm + 10) {
+         pointsToSample.push(decodedPath[decodedPath.length - 1]);
+      }
+      
+      for (const pt of pointsToSample) {
+         try {
+            const rawChargers = await ChargingService.getOptimalChargers([[pt[0], pt[1]]], true);
+            const chunk = Array.isArray(rawChargers) ? rawChargers : (rawChargers.chargers || []);
+            for (const charger of chunk) {
+               const uuid = charger.uuid || charger.ID;
+               if (uuid && !uniqueChargerIds.has(uuid)) {
+                   uniqueChargerIds.add(uuid);
+                   chargersArray.push(charger);
+               }
+            }
+         } catch (err) {
+            logError('TripOrchestrator', `Failed to fetch chargers for sample point [${pt[0]}, ${pt[1]}]`, err);
+         }
+      }
+      logInfo('TripOrchestrator', `Aggregated ${chargersArray.length} unique chargers along the route corridor.`);
 
       const evaluatedRoutes = [];
 
@@ -56,8 +100,8 @@ const TripOrchestrator = {
         // EV ENERGY SIMULATION ENGINE
         const reqEnergyKwh = distKm * efficiencyKwhPerKm;
         const availEnergyKwh = batteryCapacityKwh * (currentSoc / 100);
-        const arrEnergyKwh = availEnergyKwh - reqEnergyKwh;
-        const predArrivalSoc = (arrEnergyKwh / batteryCapacityKwh) * 100;
+        let arrEnergyKwh = availEnergyKwh - reqEnergyKwh;
+        let predArrivalSoc = (arrEnergyKwh / batteryCapacityKwh) * 100;
         
         // CHARGING NECESSITY ENGINE
         let charging_required = false;
@@ -278,6 +322,14 @@ const TripOrchestrator = {
           }
         }
         
+        arrEnergyKwh = availEnergyKwh + rtEnergyNeededKwh - reqEnergyKwh;
+        predArrivalSoc = (arrEnergyKwh / batteryCapacityKwh) * 100;
+
+        if (predArrivalSoc < MIN_SAFE_SOC && isRouteFeasible) {
+           isRouteFeasible = false;
+           risk_level = "CRITICAL";
+        }
+        
         journeyPlan.push({ stop_type: 'DESTINATION', reason: 'Journey Complete', duration_minutes: 0, location: tripPayload.destination });
 
         // ROUTE OPTIMIZATION ALGORITHM (A* Heuristic)
@@ -287,10 +339,16 @@ const TripOrchestrator = {
         const travelScore = Math.max(0, 100 - (durMins / 6)); // 15%
         const userPrefScore = 100; // 10% defaults to high for now
         
-        const recScore = (socScore * 0.30) + (timeScore * 0.25) + (costScore * 0.20) + (travelScore * 0.15) + (userPrefScore * 0.10);
+        let recScore = (socScore * 0.30) + (timeScore * 0.25) + (costScore * 0.20) + (travelScore * 0.15) + (userPrefScore * 0.10);
+        
+        if (!isRouteFeasible) {
+           recScore = -9999;
+        }
 
         let rtReason = "Recommended because it balances energy consumption and travel time.";
-        if (socScore > timeScore && socScore > costScore) {
+        if (!isRouteFeasible) {
+          rtReason = "Route marked infeasible due to lack of reachable chargers or insufficient arrival SOC.";
+        } else if (socScore > timeScore && socScore > costScore) {
           rtReason = "Recommended because it maximizes battery safety.";
         } else if (timeScore >= socScore && timeScore > costScore) {
           rtReason = "Recommended because it minimizes charging time.";
@@ -331,15 +389,22 @@ const TripOrchestrator = {
           multi_day_plan: multiDayData.days,
           recommendation_score: parseFloat(recScore.toFixed(2)),
           recommendation_reason: rtReason,
-          route_summary: rtSummary
+          route_summary: rtSummary,
+          isRouteFeasible: isRouteFeasible
         });
       }
 
-      // Rank Routes
-      evaluatedRoutes.sort((a, b) => b.recommendation_score - a.recommendation_score);
-      evaluatedRoutes.forEach((r, idx) => r.route_rank = idx + 1);
+      // Filter Infeasible Routes
+      const feasibleRoutes = evaluatedRoutes.filter(route => route.isRouteFeasible === true);
+      
+      // Fallback: If ALL routes are infeasible, just return the evaluatedRoutes (they will have negative scores if penalized, or just rank them anyway but they'll be CRITICAL)
+      const routesToRank = feasibleRoutes.length > 0 ? feasibleRoutes : evaluatedRoutes;
 
-      const recommended = evaluatedRoutes[0];
+      // Rank Routes
+      routesToRank.sort((a, b) => b.recommendation_score - a.recommendation_score);
+      routesToRank.forEach((r, idx) => r.route_rank = idx + 1);
+
+      const recommended = routesToRank[0];
 
       // GLOBAL SERVICES FOR PAYLOAD
       const weather = await WeatherService.getRouteWeather(originLat, originLng);
@@ -350,7 +415,7 @@ const TripOrchestrator = {
       // RESPONSE PAYLOAD
       const finalTripPlan = {
         route: recommended.route_data,
-        alternative_routes: evaluatedRoutes.slice(1).map(r => r.route_data),
+        alternative_routes: routesToRank.slice(1).map(r => r.route_data),
         weather_conditions: weather,
         energy_required_kwh: recommended.energy_required_kwh,
         available_energy_kwh: recommended.available_energy_kwh,
@@ -363,7 +428,7 @@ const TripOrchestrator = {
         recommendation_score: recommended.recommendation_score,
         route_rank: recommended.route_rank,
         route_summary: recommended.route_summary,
-        ranked_routes: evaluatedRoutes,
+        ranked_routes: routesToRank,
         journey_plan: recommended.journey_plan,
         is_multi_day: recommended.is_multi_day,
         multi_day_plan: recommended.multi_day_plan,
