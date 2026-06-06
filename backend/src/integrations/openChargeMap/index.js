@@ -15,15 +15,26 @@ axiosRetry(client, { retries: config.retries, retryDelay: axiosRetry.exponential
 const OpenChargeMapClient = {
   getStationsNearPolygon: async (polygonArray) => {
     try {
-      logInfo('OpenChargeMapClient', `Fetching stations for polygon bounds`);
-      const response = await client.get('/poi', {
-        params: {
-          polygon: polygonArray.join(','),
-          maxresults: 500,
-          compact: true,
-          verbose: false
-        }
-      });
+      logInfo('OpenChargeMapClient', `Fetching stations for coordinate sampling`);
+      
+      const params = {
+        maxresults: 100,
+        compact: true,
+        verbose: false
+      };
+
+      if (polygonArray && polygonArray.length === 1) {
+        params.latitude = polygonArray[0][0];
+        params.longitude = polygonArray[0][1];
+        params.distance = 10;
+        params.distanceunit = 'KM';
+      } else if (polygonArray && polygonArray.length >= 3) {
+        params.polygon = polygonArray.join(',');
+      } else {
+        throw new Error('Invalid coordinate array provided to OpenChargeMapClient');
+      }
+
+      const response = await client.get('/poi', { params });
       return response.data;
     } catch (error) {
       logError('OpenChargeMapClient', 'Failed to fetch charging stations', error);
