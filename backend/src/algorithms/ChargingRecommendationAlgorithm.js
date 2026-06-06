@@ -18,12 +18,13 @@ const rankStations = (stations, user_pref_fast_charge = true) => {
   const scored = stations.map(station => {
     let score = 100;
     
-    // Penalize offline or in-use
-    if (station.status === 'Offline') score -= 100;
-    if (station.status === 'In-Use') score -= 30;
+    // Penalize offline or in-use safely using normalized status
+    const statusStr = (station.status || '').toLowerCase();
+    if (statusStr.includes('offline') || statusStr.includes('not operational')) score -= 100;
+    if (statusStr.includes('in-use') || statusStr.includes('in use') || statusStr === 'currently in use') score -= 30;
     
-    // Reward fast chargers if preferred
-    const maxSpeed = Math.max(...station.connectors.map(c => c.power_kw || 0));
+    // Reward fast chargers if preferred using normalized max_power_kw
+    const maxSpeed = station.max_power_kw || 0;
     if (user_pref_fast_charge && maxSpeed > 50) score += 20;
     else if (maxSpeed <= 22) score -= 20; // slow charger penalty for highway
     

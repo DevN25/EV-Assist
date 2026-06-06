@@ -4,6 +4,37 @@ const { rankStations } = require('../algorithms/ChargingRecommendationAlgorithm'
 const { logInfo, logError } = require('../utils/logging');
 
 const ChargingService = {
+  /**
+   * Normalizes raw OpenChargeMap API data into a predictable internal schema
+   */
+  normalizeCharger: (raw) => {
+    // Safely extract connections and find max power
+    const connections = raw.Connections || [];
+    let maxPowerKw = 0;
+    
+    if (connections.length > 0) {
+      const powers = connections.map(c => c.PowerKW || 0);
+      maxPowerKw = Math.max(...powers);
+    }
+    
+    // Safely extract operational status
+    let status = 'Unknown';
+    if (raw.StatusType) {
+      status = raw.StatusType.Title || (raw.StatusType.IsOperational ? 'Operational' : 'Offline');
+    }
+
+    return {
+      ...raw, // Preserve raw fields for backwards compatibility with unchanged services (e.g., AddressInfo)
+      id: raw.ID,
+      uuid: raw.UUID,
+      latitude: raw.AddressInfo?.Latitude,
+      longitude: raw.AddressInfo?.Longitude,
+      connectors: connections,
+      status: status,
+      max_power_kw: maxPowerKw
+    };
+  },
+
   getOptimalChargers: async (polygonArray, userPrefFastCharge) => {
     try {
       logInfo('ChargingService', 'Orchestrating charger retrieval and recommendation');
@@ -15,8 +46,11 @@ const ChargingService = {
       // 2. Fetch live data via Integration Client to ensure status is up to date
       const liveStations = await OpenChargeMapClient.getStationsNearPolygon(polygonArray);
       
+      // 2.5 Normalize raw schema to internal schema
+      const normalizedStations = (liveStations || []).map(ChargingService.normalizeCharger);
+      
       // 3. Delegate ranking and filtering to the Algorithm Layer
-      const recommendedStations = rankStations(liveStations, userPrefFastCharge);
+      const recommendedStations = rankStations(normalizedStations, userPrefFastCharge);
       
       return recommendedStations;
     } catch (error) {
