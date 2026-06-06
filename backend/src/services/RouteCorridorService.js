@@ -65,6 +65,37 @@ const RouteCorridorService = {
   },
 
   /**
+   * Finds the index of the closest point on the polyline to the given coordinates.
+   */
+  findClosestPolylineIndex: (lat, lng, path) => {
+    if (!path || path.length === 0) return 0;
+    
+    let minDistance = Number.MAX_VALUE;
+    let closestIndex = 0;
+    for (let i = 0; i < path.length; i++) {
+      const dist = RouteCorridorService.haversineDistance(lat, lng, path[i][0], path[i][1]);
+      if (dist < minDistance) {
+        minDistance = dist;
+        closestIndex = i;
+      }
+    }
+    return closestIndex;
+  },
+
+  /**
+   * Calculates total road distance along a polyline segment between two indices.
+   */
+  calculateDistanceAlongPolyline: (path, startIndex, endIndex) => {
+    if (!path || startIndex >= endIndex) return 0;
+    
+    let distance = 0;
+    for (let i = Math.max(0, startIndex); i < Math.min(path.length - 1, endIndex); i++) {
+      distance += RouteCorridorService.haversineDistance(path[i][0], path[i][1], path[i+1][0], path[i+1][1]);
+    }
+    return distance;
+  },
+
+  /**
    * Generates a configurable corridor around the route polyline.
    * Calculates precise distance_from_route and detour_distance.
    */

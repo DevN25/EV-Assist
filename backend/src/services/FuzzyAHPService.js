@@ -46,6 +46,10 @@ const FuzzyAHPService = {
     } else if (tripMode === 'CHEAPEST') {
       crispMatrix[2] = [2, 3, 1, 5, 6, 7]; // Cost heavily favored
       crispMatrix[0][2] = 1/2; crispMatrix[1][2] = 1/3; crispMatrix[3][2] = 1/5;
+    } else if (tripMode === 'OVERNIGHT') {
+      crispMatrix[4] = [7, 6, 5, 4, 1, 3]; // Activity Match (Hotel) heavily favored
+      crispMatrix[1] = [1/5, 1, 1/3, 1/2, 1/6, 1/4]; // Charging Time penalized (slow is good)
+      crispMatrix[0][4] = 1/7; crispMatrix[1][4] = 1/6; crispMatrix[2][4] = 1/5;
     }
 
     // Note: A full dynamic matrix generator would safely recompute all reciprocal bounds.

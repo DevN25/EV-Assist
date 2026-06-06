@@ -80,61 +80,125 @@ const TripOrchestrator = {
 
         journeyPlan.push({ stop_type: 'START', reason: 'Journey Begins', duration_minutes: 0, location: tripPayload.origin });
 
-        if (charging_required) {
+        // MULTI-HOP ENGINE SETUP (Polyline-Constrained Multi-Hop EV Journey Planning)
+        const routePolyline = rt.overview_polyline?.points;
+        const decodedPath = RouteCorridorService.decodePolyline(routePolyline);
+        const destPolyIndex = decodedPath.length - 1;
+
+        let currentState = {
+          lat: originLat,
+          lng: originLng,
+          soc: currentSoc,
+          elapsedMins: 0,
+          dayElapsedMins: 0,
+          polyIndex: 0,
+          dayCounter: 1
+        };
+
+        let hopCount = 0;
+        const MAX_HOPS = 10;
+        const visitedChargers = new Set();
+        let isRouteFeasible = true;
+
+        while (currentState.polyIndex < destPolyIndex) {
+          if (hopCount >= MAX_HOPS) {
+             risk_level = "CRITICAL";
+             recommendation_reason = "Journey exceeds maximum hop safety limit (10). Route marked infeasible.";
+             isRouteFeasible = false;
+             break;
+          }
+
+          const distToDest = RouteCorridorService.calculateDistanceAlongPolyline(decodedPath, currentState.polyIndex, destPolyIndex);
+          const safeRangeKm = ((currentState.soc - MIN_SAFE_SOC) / 100) * batteryCapacityKwh / efficiencyKwhPerKm;
+
+          if (safeRangeKm >= distToDest) {
+            // Can safely reach destination
+            const driveMins = (distToDest / distKm) * durMins;
+            journeyPlan.push({ stop_type: 'DRIVE', reason: 'Navigate to destination', duration_minutes: Math.floor(driveMins) });
+            currentState.soc -= (distToDest * efficiencyKwhPerKm / batteryCapacityKwh) * 100;
+            currentState.elapsedMins += driveMins;
+            break;
+          }
+
+          charging_required = true;
+
           // ROUTE CORRIDOR ENGINE
-          const routePolyline = rt.overview_polyline?.points;
           const corridorChargers = RouteCorridorService.filterChargersInCorridor(chargersArray, routePolyline, 5);
           
-          // CANDIDATE GENERATION LAYER
-          // Evaluate all corridor chargers to generate a deterministic CandidateGenerationScore
-          const generatedCandidates = [];
+          const reachableChargers = corridorChargers.filter(station => {
+             const uuid = station.uuid || station.ID;
+             if (visitedChargers.has(uuid)) return false;
+             
+             const cLat = station.AddressInfo?.Latitude || station.lat;
+             const cLng = station.AddressInfo?.Longitude || station.lng;
+             const cPolyIndex = RouteCorridorService.findClosestPolylineIndex(cLat, cLng, decodedPath);
+             
+             // Must be strictly forward progression along polyline
+             if (cPolyIndex <= currentState.polyIndex) return false;
+
+             const distToCharger = RouteCorridorService.calculateDistanceAlongPolyline(decodedPath, currentState.polyIndex, cPolyIndex);
+             // Must be reachable
+             if (distToCharger > safeRangeKm) return false;
+
+             station._polyIndex = cPolyIndex;
+             station._distFromCurrent = distToCharger;
+             return true;
+          });
+
+          if (reachableChargers.length === 0) {
+             risk_level = "CRITICAL";
+             recommendation_reason = `No reachable chargers found from current position (SOC: ${Math.floor(currentState.soc)}%). Route marked infeasible.`;
+             isRouteFeasible = false;
+             break;
+          }
+
+          // OVERNIGHT TOPSIS MODE DETECTION
+          const estDriveToNextMins = (reachableChargers[0]._distFromCurrent / distKm) * durMins;
+          const isOvernightRequired = (currentState.dayElapsedMins + estDriveToNextMins >= 480);
           
-          for (const station of corridorChargers) {
+          // CANDIDATE GENERATION LAYER
+          const generatedCandidates = [];
+          for (const station of reachableChargers) {
              const powerKw = station.connectors ? Math.max(...station.connectors.map(c => c.power_kw || 0), 0) : (station.max_power_kw || 50);
-             const distRouteKm = station.distance_from_route_km || 0;
              const detourKm = station.detour_distance_km || 0;
              const reliability = station.reliability || 80;
              const network = station.operator || 'Unknown';
-             
-             // OpenChargeMap operational status
              const isOperational = station.StatusType?.IsOperational === true ? 100 : (station.StatusType?.IsOperational === false ? 0 : 80);
 
-             // Deterministic score logic
              const powerScore = Math.min(100, (powerKw / 350) * 100);
              const detourScore = Math.max(0, 100 - (detourKm * 5));
              const operationalScore = isOperational;
 
              const candidateGenerationScore = (0.50 * powerScore) + (0.30 * detourScore) + (0.20 * operationalScore);
 
-             // CHARGING CURVE SIMULATION
-             const chargeMath = ChargingCurveService.calculateChargingSession(vehicle, powerKw, Math.max(0, predArrivalSoc), TARGET_SOC, batteryCapacityKwh);
-             // DYNAMIC TARIFF ENGINE
+             const socConsumed = (station._distFromCurrent * efficiencyKwhPerKm / batteryCapacityKwh) * 100;
+             const arrSoc = Math.max(0, currentState.soc - socConsumed);
+             const targetSocForThisHop = isOvernightRequired ? 90 : TARGET_SOC;
+
+             const chargeMath = ChargingCurveService.calculateChargingSession(vehicle, powerKw, arrSoc, targetSocForThisHop, batteryCapacityKwh);
              const chargeCost = DynamicTariffService.calculateCost(chargeMath.energy_added_kwh, network);
 
              generatedCandidates.push({
-               station,
-               powerKw,
-               detourKm,
-               reliability,
-               chargeMath,
-               chargeCost,
+               station, powerKw, detourKm, reliability, chargeMath, chargeCost, arrSoc, targetSocForThisHop,
                candidate_generation_score: parseFloat(candidateGenerationScore.toFixed(2))
              });
           }
 
-          // Top 10 Candidate Reduction
           generatedCandidates.sort((a, b) => b.candidate_generation_score - a.candidate_generation_score);
           const topCandidates = generatedCandidates.slice(0, 10);
 
-          // ACTIVITY DISCOVERY LAYER & JOURNEY STOP CANDIDATE GENERATION
+          // ACTIVITY DISCOVERY LAYER
           const journeyStopCandidates = [];
-          
           for (const cand of topCandidates) {
             const activityEval = await ActivityAwareService.evaluateChargerActivities(cand.station, cand.chargeMath.duration_minutes);
             
-            // Construct the exact structure required by TOPSIS
+            let finalStopType = activityEval.stop_type;
+            if (isOvernightRequired && activityEval.matched_amenity?.type === 'HOTEL') {
+               finalStopType = 'HOTEL';
+            }
+
             journeyStopCandidates.push({
-              stop_type: activityEval.stop_type,
+              stop_type: finalStopType,
               charger: {
                 station_name: cand.station.name || cand.station.AddressInfo?.Title || 'Optimal Charger',
                 charger_power_kw: cand.powerKw,
@@ -142,51 +206,76 @@ const TripOrchestrator = {
                 detour_distance_km: cand.detourKm,
               },
               amenity: activityEval.matched_amenity,
-              arrival_soc_at_charger: predArrivalSoc,
+              arrival_soc_at_charger: cand.arrSoc,
               charging_duration: cand.chargeMath.duration_minutes,
               charging_cost: cand.chargeCost,
               activity_match_score: activityEval.activity_match_score,
               detour_distance: cand.detourKm,
               reliability_score: cand.reliability,
               energy_added_kwh: cand.chargeMath.energy_added_kwh,
-              candidate_generation_score: cand.candidate_generation_score
+              candidate_generation_score: cand.candidate_generation_score,
+              _stationRef: cand.station,
+              _targetSoc: cand.targetSocForThisHop
             });
           }
 
-          // FUZZY AHP WEIGHTS
-          const fuzzyAHPResult = FuzzyAHPService.generateWeights(tripPayload.trip_mode || 'BALANCED');
+          // FUZZY AHP WEIGHTS (Dynamic Override)
+          const fuzzyAHPResult = FuzzyAHPService.generateWeights(isOvernightRequired ? 'OVERNIGHT' : (tripPayload.trip_mode || 'BALANCED'));
           
           // TOPSIS RANKING ENGINE
           const rankedJourneyStops = TopsisService.rankCandidates(journeyStopCandidates, fuzzyAHPResult.weights);
 
           if (rankedJourneyStops.length > 0) {
             const bestStop = rankedJourneyStops[0];
+            const driveMins = (bestStop._stationRef._distFromCurrent / distKm) * durMins;
+
+            visitedChargers.add(bestStop._stationRef.uuid || bestStop._stationRef.ID);
+
+            rtChargeDurMins += bestStop.charging_duration;
+            rtChargeCost += bestStop.charging_cost;
+            rtEnergyNeededKwh += bestStop.energy_added_kwh;
+            finalRankedChargers.push(...rankedJourneyStops);
             
-            rtChargeDurMins = bestStop.charging_duration;
-            rtChargeCost = bestStop.charging_cost;
-            rtEnergyNeededKwh = bestStop.energy_added_kwh;
-            finalRankedChargers = rankedJourneyStops; // Save for payload
-            
-            finalRecommendedCharger = {
+            const recCharger = {
                ...bestStop.charger,
                recommendation_score: bestStop.topsis_score,
-               recommendation_reason: `TOPSIS Mathematical Rank #1. Stop Type: ${bestStop.stop_type}. Activity Match: ${bestStop.activity_match_score}`
+               recommendation_reason: `TOPSIS Rank #1 (Hop ${hopCount+1}). Stop Type: ${bestStop.stop_type}. Match: ${bestStop.activity_match_score}%`
             };
 
-            // Inject stops
-            journeyPlan.push({ stop_type: 'DRIVE', reason: 'Navigate to charging stop', duration_minutes: Math.floor(durMins * 0.6) });
+            if (hopCount === 0) finalRecommendedCharger = recCharger;
+
+            journeyPlan.push({ stop_type: 'DRIVE', reason: `Navigate to Hop ${hopCount+1}`, duration_minutes: Math.floor(driveMins) });
             journeyPlan.push({ 
-              stop_type: bestStop.stop_type, // e.g. CAFE, LUNCH
-              charger: finalRecommendedCharger,
+              stop_type: bestStop.stop_type, 
+              charger: recCharger,
               amenity: bestStop.amenity,
-              charging_duration_minutes: rtChargeDurMins,
-              charging_cost_inr: rtChargeCost,
-              reason: finalRecommendedCharger.recommendation_reason
+              charging_duration_minutes: bestStop.charging_duration,
+              charging_cost_inr: bestStop.charging_cost,
+              reason: recCharger.recommendation_reason,
+              day_index: currentState.dayCounter
             });
-            journeyPlan.push({ stop_type: 'DRIVE', reason: 'Navigate to destination', duration_minutes: Math.floor(durMins * 0.4) });
+
+            // UPDATE STATE
+            currentState.soc = bestStop._targetSoc;
+            currentState.lat = bestStop._stationRef.AddressInfo?.Latitude || bestStop._stationRef.lat;
+            currentState.lng = bestStop._stationRef.AddressInfo?.Longitude || bestStop._stationRef.lng;
+            currentState.polyIndex = bestStop._stationRef._polyIndex;
+            currentState.elapsedMins += (driveMins + bestStop.charging_duration);
+            
+            if (isOvernightRequired || bestStop.stop_type === 'HOTEL') {
+              currentState.dayCounter++;
+              currentState.dayElapsedMins = 0;
+            } else {
+              currentState.dayElapsedMins += (driveMins + bestStop.charging_duration);
+            }
+            
+            hopCount++;
+          } else {
+             risk_level = "CRITICAL";
+             recommendation_reason = "TOPSIS failed to rank candidates. Route marked infeasible.";
+             isRouteFeasible = false;
+             break;
           }
-        } else {
-          journeyPlan.push({ stop_type: 'DRIVE', reason: 'Direct route to destination', duration_minutes: Math.floor(durMins) });
         }
         
         journeyPlan.push({ stop_type: 'DESTINATION', reason: 'Journey Complete', duration_minutes: 0, location: tripPayload.destination });
