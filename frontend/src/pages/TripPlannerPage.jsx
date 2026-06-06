@@ -13,7 +13,7 @@ import LocationAutocomplete from '../components/forms/LocationAutocomplete';
 import { RouteService } from '../services/RouteService';
 import { TripPlanningService } from '../services/TripPlanningService';
 
-import { MapPin, Battery, Route, Compass, Navigation } from 'lucide-react';
+import { Battery, Route, Compass, Navigation } from 'lucide-react';
 
 const TripPlannerPage = () => {
   const navigate = useNavigate();
@@ -53,7 +53,6 @@ const TripPlannerPage = () => {
       
       const routeBase = await RouteService.getRoute(originCoords, destCoords);
       const availableEnergy = TripPlanningService.calculateAvailableEnergy(activeVehicle, Number(soc));
-      const reachableDist = TripPlanningService.calculateReachableDistance(activeVehicle, availableEnergy);
       const requiredEnergy = TripPlanningService.estimateEnergyRequired(activeVehicle, routeBase.distance_km);
 
       setTripPayload({
@@ -131,8 +130,8 @@ const TripPlannerPage = () => {
               <div className="pt-4 border-t border-white/[0.05] flex justify-end">
                 <Button 
                   type="submit" 
-                  disabled={isPlanning} 
-                  className="px-8 shadow-[0_0_20px_rgba(59,130,246,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.5)] group"
+                  disabled={isPlanning || !origin || !destination || !activeVehicleId} 
+                  className={`px-8 transition-all duration-300 group ${(!origin || !destination || !activeVehicleId || isPlanning) ? 'opacity-50 cursor-not-allowed bg-gray-700 hover:bg-gray-700 shadow-none' : 'shadow-[0_0_20px_rgba(59,130,246,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.5)]'}`}
                 >
                   {isPlanning ? (
                     'Analyzing topography & chargers...'

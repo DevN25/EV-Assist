@@ -1,14 +1,23 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { MapPin, Search } from 'lucide-react';
+import { MapPin, Search, CheckCircle2, AlertCircle } from 'lucide-react';
 import LocationService from '../../services/location/LocationService';
 
 const LocationAutocomplete = ({ label, value, onChange, placeholder, required }) => {
-  const [query, setQuery] = useState(value ? value.label || value : '');
+  const [query, setQuery] = useState(value ? value.displayName || value.label || value : '');
   const [suggestions, setSuggestions] = useState([]);
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const wrapperRef = useRef(null);
   const debounceTimer = useRef(null);
+
+  // Sync internal query state if value changes externally
+  useEffect(() => {
+    if (value && value.displayName) {
+      setQuery(value.displayName);
+    } else if (!value) {
+      // Don't clear query if user is just typing and value was cleared
+    }
+  }, [value]);
 
   useEffect(() => {
     const handleClickOutside = (event) => {
@@ -25,7 +34,9 @@ const LocationAutocomplete = ({ label, value, onChange, placeholder, required })
     setQuery(val);
     
     // Clear selection if typing again
-    onChange(null);
+    if (value) {
+      onChange(null);
+    }
 
     if (debounceTimer.current) clearTimeout(debounceTimer.current);
 
@@ -50,11 +61,14 @@ const LocationAutocomplete = ({ label, value, onChange, placeholder, required })
     setIsOpen(false);
   };
 
+  const isSelected = !!value;
+  const isPending = query.length > 0 && !isSelected;
+
   return (
     <div className="flex flex-col relative" ref={wrapperRef}>
       {label && <label className="text-sm font-medium text-gray-300 mb-1.5">{label}</label>}
       <div className="relative">
-        <MapPin className="absolute left-3 top-3 h-5 w-5 text-gray-500" />
+        <MapPin className={`absolute left-3 top-3 h-5 w-5 ${isSelected ? 'text-green-500' : 'text-gray-500'}`} />
         <input
           type="text"
           value={query}
@@ -62,14 +76,30 @@ const LocationAutocomplete = ({ label, value, onChange, placeholder, required })
           onFocus={() => { if (suggestions.length > 0) setIsOpen(true); }}
           placeholder={placeholder}
           required={required}
-          className="w-full bg-gray-900 border border-gray-800 focus:border-primary text-white rounded-lg pl-10 pr-10 py-2.5 outline-none transition-colors placeholder-gray-600 focus:ring-1 focus:ring-primary"
+          className={`w-full bg-gray-900 border ${isSelected ? 'border-green-500/50 focus:border-green-500' : isPending ? 'border-yellow-500/50 focus:border-yellow-500' : 'border-gray-800 focus:border-primary'} text-white rounded-lg pl-10 pr-10 py-2.5 outline-none transition-colors placeholder-gray-600 focus:ring-1 ${isSelected ? 'focus:ring-green-500/50' : isPending ? 'focus:ring-yellow-500/50' : 'focus:ring-primary'}`}
         />
         {isLoading && (
           <div className="absolute right-3 top-3">
             <div className="animate-spin h-5 w-5 border-2 border-primary border-t-transparent rounded-full"></div>
           </div>
         )}
+        {!isLoading && isSelected && (
+          <div className="absolute right-3 top-3">
+            <CheckCircle2 className="h-5 w-5 text-green-500" />
+          </div>
+        )}
+        {!isLoading && isPending && (
+          <div className="absolute right-3 top-3">
+            <AlertCircle className="h-5 w-5 text-yellow-500" />
+          </div>
+        )}
       </div>
+      
+      {isPending && (
+        <span className="text-xs text-yellow-500 mt-1.5 font-medium ml-1">
+          Select a location from the suggestions list.
+        </span>
+      )}
 
       {isOpen && suggestions.length > 0 && (
         <div className="absolute z-50 w-full mt-2 top-full bg-gray-900 border border-gray-700 rounded-lg shadow-[0_4px_20px_rgba(0,0,0,0.5)] overflow-hidden">
