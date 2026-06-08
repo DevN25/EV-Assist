@@ -4,69 +4,186 @@ const { successResponse } = require('../utils/response');
 const Trip = require('../models/Trip');
 
 const TripController = {
+  simulateStep: async (req, res, next) => {
+    try {
+      const simResult = await TripOrchestrator.simulateWizardStep(req.user.id, req.body);
+      return successResponse(res, simResult, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   createTripPlan: async (req, res, next) => {
     try {
-      const tripPlan = await TripOrchestrator.generateTripPlan(req.user.id, req.body);
-      
+      // 1. If it's a wizard simulation step (simulate-step API logic)
+      if (req.body.is_wizard_step) {
+         const simResult = await TripOrchestrator.simulateWizardStep(req.user.id, req.body);
+         return successResponse(res, simResult, 200);
+      }
+
+      // 2. Final save (after wizard is COMPLETE)
+      const tripPlan = await TripOrchestrator.simulateWizardStep(req.user.id, req.body);
+      if (!tripPlan.is_feasible) {
+         return res.status(400).json({ success: false, message: 'Route is not feasible. Please add stops.', shortfall: tripPlan.shortfall });
+      }
+
       const mappedOrigin = typeof req.body.origin === 'object' ? req.body.origin.displayName || req.body.origin.address : req.body.origin;
       const mappedDestination = typeof req.body.destination === 'object' ? req.body.destination.displayName || req.body.destination.address : req.body.destination;
-      const tripDistanceKm = (tripPlan.route?.legs?.[0]?.distance?.value || 0) / 1000;
       
-      const chargersArray = Array.isArray(tripPlan.recommended_chargers) 
-        ? tripPlan.recommended_chargers 
-        : (tripPlan.recommended_chargers?.chargers || []);
-
       const tripDoc = await Trip.create({
         user_id: req.user.id,
         vehicle_id: req.body.vehicle_id,
         origin: mappedOrigin,
         destination: mappedDestination,
         route_polyline: tripPlan.route?.overview_polyline?.points || '',
-        total_distance_km: tripDistanceKm,
-        rrs_score: tripPlan.rrs_score,
-        current_rai_score: tripPlan.rai_score,
+        total_distance_km: tripPlan.total_distance_km,
+        rrs_score: 100,
+        current_rai_score: 100,
         energy_required_kwh: tripPlan.energy_required_kwh,
-        available_energy_kwh: tripPlan.available_energy_kwh,
-        arrival_energy_kwh: tripPlan.arrival_energy_kwh,
         predicted_arrival_soc: tripPlan.predicted_arrival_soc,
-        charging_required: tripPlan.charging_required,
-        minimum_safe_soc: tripPlan.minimum_safe_soc,
         risk_level: tripPlan.risk_level,
-        recommendation_reason: tripPlan.recommendation_reason,
-        recommended_charger: tripPlan.recommended_charger,
-        ranked_chargers: tripPlan.ranked_chargers,
-        recommended_journey_stop: tripPlan.recommended_journey_stop,
-        ranked_journey_stops: tripPlan.ranked_journey_stops,
-        topsis_score: tripPlan.topsis_score,
-        target_soc: tripPlan.target_soc,
-        energy_needed_kwh: tripPlan.energy_needed_kwh,
-        charging_duration_hours: tripPlan.charging_duration_hours,
-        charging_duration_minutes: tripPlan.charging_duration_minutes,
-        charging_cost_inr: tripPlan.charging_cost_inr,
-        recommendation_score: tripPlan.recommendation_score,
-        route_rank: tripPlan.route_rank,
-        route_summary: tripPlan.route_summary,
-        ranked_routes: tripPlan.ranked_routes,
         journey_plan: tripPlan.journey_plan,
-        is_multi_day: tripPlan.is_multi_day,
-        multi_day_plan: tripPlan.multi_day_plan,
-        trip_mode: req.body.trip_mode,
-        charging_stops: [] // Forcing empty for now to avoid ObjectId validation errors on external APIs
+        trip_mode: 'interactive',
+        planned_start_time: req.body.planned_start_time,
+        planned_activities: req.body.planned_activities,
+        is_route_feasible: true,
+        charging_stops: [] 
       });
 
       const responsePayload = {
         ...tripDoc.toObject(),
         route: tripPlan.route,
-        alternative_routes: tripPlan.alternative_routes,
-        charging_stops: chargersArray,
-        tourism_stops: tripPlan.tourism_recommendations || [],
-        estimated_cost: tripPlan.estimated_cost,
-        weather_conditions: tripPlan.weather_conditions
+        journey_plan: tripPlan.journey_plan,
+        status: 'COMPLETE'
       };
       
       return successResponse(res, responsePayload, 201);
     } catch (error) {
-      // Handled cleanly by global error middleware (captures AppError thrown by Orchestrator)
+      next(error);
+    }
+  },
+
+  suggestVenues: async (req, res, next) => {
+    try {
+      const { route_polyline, start_time, target_time, stop_type, dist_km, dur_mins } = req.body;
+      const RouteCorridorService = require('../services/RouteCorridorService');
+      const ChargingService = require('../services/ChargingService');
+      const ActivityAwareService = require('../services/ActivityAwareService');
+
+      // 1. Calculate time delta
+      const start = new Date(start_time).getTime();
+      let target = new Date(target_time).getTime();
+      
+      // Handle AM/PM wrap if target_time is just "14:00" string instead of full ISO
+      if (typeof target_time === 'string' && target_time.length <= 5) {
+        const [hours, mins] = target_time.split(':').map(Number);
+        const sDate = new Date(start_time);
+        target = new Date(sDate.getFullYear(), sDate.getMonth(), sDate.getDate(), hours, mins).getTime();
+        if (target < start) target += 24 * 60 * 60 * 1000; // Next day
+      }
+
+      const elapsedMins = (target - start) / 60000;
+      
+      // 2. Estimate distance along polyline
+      const speedKmPerMin = dist_km / dur_mins;
+      const targetDistanceKm = speedKmPerMin * elapsedMins;
+
+      // 3. Get coordinate at distance
+      const decodedPath = RouteCorridorService.decodePolyline(route_polyline);
+      let currentDist = 0;
+      let targetPoint = decodedPath[0];
+      let targetPolyIndex = 0;
+
+      for (let i = 0; i < decodedPath.length - 1; i++) {
+        const p1 = decodedPath[i];
+        const p2 = decodedPath[i + 1];
+        const segDist = RouteCorridorService.haversineDistance(p1[0], p1[1], p2[0], p2[1]);
+        currentDist += segDist;
+        if (currentDist >= targetDistanceKm) {
+          targetPoint = p2;
+          targetPolyIndex = i + 1;
+          break;
+        }
+      }
+
+      // 4. Find chargers near this point (radius 10km mapped from point array)
+      const allChargers = await ChargingService.getOptimalChargers([[targetPoint[0], targetPoint[1]]], true);
+      
+      // 5. Evaluate amenities
+      const candidates = [];
+      const usedAmenityNames = new Set();
+      const topChargers = allChargers.slice(0, 5); // Limit to 5 to prevent timeouts
+      for (const charger of topChargers) {
+        const activityEval = await ActivityAwareService.evaluateChargerActivities(charger, 60);
+        
+        let matchedAmenity = activityEval.matched_amenity;
+        let matchedStopType = activityEval.stop_type;
+        
+        if (activityEval.amenities && activityEval.amenities.length > 0) {
+           const uniqueAmenity = activityEval.amenities.find(a => !usedAmenityNames.has(a.name));
+           if (uniqueAmenity) {
+             matchedAmenity = uniqueAmenity;
+             usedAmenityNames.add(uniqueAmenity.name);
+             if (matchedAmenity.type === 'CAFE') matchedStopType = 'CAFE';
+             if (matchedAmenity.type === 'RESTAURANT') matchedStopType = 'RESTAURANT';
+             if (matchedAmenity.type === 'MALL') matchedStopType = 'MALL';
+             if (matchedAmenity.type === 'HOTEL') matchedStopType = 'HOTEL';
+             if (matchedAmenity.type === 'TOURIST_ATTRACTION') matchedStopType = 'TOURISM';
+           } else if (matchedAmenity) {
+             usedAmenityNames.add(matchedAmenity.name); // Add it anyway if no unique alternatives exist
+           }
+        }
+        
+        let isMatch = stop_type === 'ANY';
+        if (!isMatch) {
+           if (stop_type === 'MEAL' && (matchedStopType === 'RESTAURANT' || matchedStopType === 'CAFE')) isMatch = true;
+           if (stop_type === 'HOTEL' && matchedStopType === 'HOTEL') isMatch = true;
+           if (stop_type === 'SCENIC' && matchedStopType === 'TOURIST_ATTRACTION') isMatch = true;
+           if (stop_type === 'SHOPPING' && matchedStopType === 'MALL') isMatch = true;
+           if (stop_type === 'REST' && matchedStopType === 'REST_AREA') isMatch = true;
+           if (stop_type === matchedStopType) isMatch = true;
+        }
+
+        if (isMatch) {
+          candidates.push({
+            venue_name: matchedAmenity?.name || charger.AddressInfo?.Title || 'Optimal Charger',
+            charger: charger,
+            amenity: matchedAmenity,
+            distance_from_target_km: RouteCorridorService.haversineDistance(targetPoint[0], targetPoint[1], charger.AddressInfo.Latitude, charger.AddressInfo.Longitude)
+          });
+        } else {
+          // Keep the charger as an option even if the desired amenity isn't a perfect match, 
+          // so the UI can show the yellow fallback warning for it.
+          candidates.push({
+            venue_name: charger.AddressInfo?.Title || 'Optimal Charger (No Exact Match)',
+            charger: charger,
+            amenity: null,
+            distance_from_target_km: RouteCorridorService.haversineDistance(targetPoint[0], targetPoint[1], charger.AddressInfo.Latitude, charger.AddressInfo.Longitude)
+          });
+        }
+      }
+
+      candidates.sort((a, b) => a.distance_from_target_km - b.distance_from_target_km);
+      
+      let finalCandidates = candidates;
+      
+      if (finalCandidates.length === 0 && allChargers.length > 0) {
+        // Fallback: If no chargers had the exact amenity, return the chargers anyway
+        // The UI can display them as chargers without the specific amenity.
+        finalCandidates = allChargers.map(charger => ({
+           venue_name: charger.AddressInfo?.Title || 'Charger (No Amenity Found)',
+           charger: charger,
+           amenity: null,
+           distance_from_target_km: RouteCorridorService.haversineDistance(targetPoint[0], targetPoint[1], charger.AddressInfo?.Latitude || charger.latitude, charger.AddressInfo?.Longitude || charger.longitude)
+        })).sort((a, b) => a.distance_from_target_km - b.distance_from_target_km);
+      }
+
+      return successResponse(res, {
+         venues: finalCandidates.slice(0, 5),
+         target_location: { lat: targetPoint[0], lng: targetPoint[1] },
+         target_distance_km: targetDistanceKm
+      }, 200);
+    } catch (error) {
       next(error);
     }
   },

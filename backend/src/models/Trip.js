@@ -47,7 +47,17 @@ const tripSchema = new mongoose.Schema({
   journey_plan: [{ type: mongoose.Schema.Types.Mixed }],
   is_multi_day: { type: Boolean, default: false },
   multi_day_plan: { type: mongoose.Schema.Types.Mixed },
-  trip_mode: { type: String, enum: ['BALANCED', 'FASTEST', 'SCENIC', 'CHEAPEST'], required: true },
+  trip_mode: { type: String }, // Kept for backward compatibility, but moving to optimization_mode
+  optimization_mode: { type: String },
+  route_preference: { type: String },
+  charging_strategy: { type: String },
+  reserve_soc: { type: Number },
+  min_charger_power_kw: { type: Number },
+  preferred_network: { type: String },
+  max_charging_stops: { type: Number },
+  is_route_feasible: { type: Boolean },
+  planned_start_time: { type: Date },
+  planned_activities: [{ type: mongoose.Schema.Types.Mixed }],
   replan_count: { type: Number, default: 0, min: 0 },
   status: { type: String, enum: ['ACTIVE', 'COMPLETED', 'CANCELLED', 'REPLANNING'], default: 'ACTIVE' },
   charging_stops: [chargingStopSchema]

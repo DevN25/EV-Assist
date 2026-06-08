@@ -8,16 +8,20 @@ const TourismService = {
     try {
       logInfo('TourismService', 'Orchestrating POI retrieval for charging stop');
 
-      // 1. Fetch raw POIs via Integration Client
-      const rawPOIs = await GooglePlacesClient.searchNearby(lat, lng, 2000, 'restaurant');
+      // 1. Fetch raw POIs via Integration Client (expanded to 10km radius for highway driving)
+      const rawPOIs = await GooglePlacesClient.searchNearby(lat, lng, 10000, 'restaurant');
       
+      const apiKey = require('../config/googlePlaces').apiKey;
       // Map API response to our expected schema shape before algorithmic processing
       const mappedPOIs = rawPOIs.results.map(place => ({
         name: place.name,
-        rating: place.rating,
+        rating: place.rating || null,
+        user_ratings_total: place.user_ratings_total || 0,
+        photo_url: place.photos && place.photos.length > 0 ? `https://maps.googleapis.com/maps/api/place/photo?maxwidth=400&photo_reference=${place.photos[0].photo_reference}&key=${apiKey}` : null,
         estimated_duration_mins: 45, // Stub: In reality derived from place type
         cost_level: place.price_level > 2 ? 'HIGH' : 'MEDIUM',
-        family_friendly: true // Stub: In reality derived from tags
+        family_friendly: true, // Stub: In reality derived from tags
+        category: place.types || []
       }));
 
       // 2. Delegate scoring and matching to Algorithm Layer

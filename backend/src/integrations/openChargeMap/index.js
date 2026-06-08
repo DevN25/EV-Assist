@@ -26,7 +26,7 @@ const OpenChargeMapClient = {
       if (polygonArray && polygonArray.length === 1) {
         params.latitude = polygonArray[0][0];
         params.longitude = polygonArray[0][1];
-        params.distance = 10;
+        params.distance = 30; // Increased to 30km for a wider highway search
         params.distanceunit = 'KM';
       } else if (polygonArray && polygonArray.length >= 3) {
         params.polygon = polygonArray.join(',');

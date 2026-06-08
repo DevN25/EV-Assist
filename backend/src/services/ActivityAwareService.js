@@ -21,28 +21,32 @@ const ActivityAwareService = {
         amenities = rawAmenities.map(a => {
           let type = 'REST_AREA';
           let expectedDuration = 15;
+          const category = a.category || [];
           
-          if (a.category.includes('restaurant') || a.category.includes('food')) {
-            type = 'RESTAURANT';
-            expectedDuration = 45;
-          } else if (a.category.includes('cafe') || a.category.includes('coffee')) {
-            type = 'CAFE';
-            expectedDuration = 15;
-          } else if (a.category.includes('mall') || a.category.includes('shopping')) {
-            type = 'MALL';
-            expectedDuration = 90;
-          } else if (a.category.includes('hotel') || a.category.includes('lodging')) {
-            type = 'HOTEL';
-            expectedDuration = 480; // Overnight
-          } else if (a.category.includes('tourist') || a.category.includes('attraction')) {
+          if (category.includes('tourist') || category.includes('attraction') || category.includes('museum') || category.includes('store') || category.includes('art_gallery')) {
             type = 'TOURIST_ATTRACTION';
             expectedDuration = 120;
+          } else if (category.includes('mall') || category.includes('shopping')) {
+            type = 'MALL';
+            expectedDuration = 90;
+          } else if (category.includes('hotel') || category.includes('lodging')) {
+            type = 'HOTEL';
+            expectedDuration = 480; // Overnight
+          } else if (category.includes('restaurant') || category.includes('food')) {
+            type = 'RESTAURANT';
+            expectedDuration = 45;
+          } else if (category.includes('cafe') || category.includes('coffee')) {
+            type = 'CAFE';
+            expectedDuration = 15;
           }
           
           return {
             name: a.name,
             type: type,
-            expected_duration_minutes: expectedDuration
+            expected_duration_minutes: expectedDuration,
+            rating: a.rating,
+            user_ratings_total: a.user_ratings_total,
+            photo_url: a.photo_url
           };
         });
       }
@@ -66,17 +70,21 @@ const ActivityAwareService = {
         }
         
         score = Math.max(0, Math.min(100, score));
-        
-        if (score > bestMatchScore) {
-          bestMatchScore = score;
-          matchedAmenity = amenity;
-          // Transform stopType based on amenity
-          if (amenity.type === 'CAFE') stopType = 'CAFE';
-          if (amenity.type === 'RESTAURANT') stopType = 'RESTAURANT';
-          if (amenity.type === 'MALL') stopType = 'MALL';
-          if (amenity.type === 'HOTEL') stopType = 'HOTEL';
-          if (amenity.type === 'TOURIST_ATTRACTION') stopType = 'TOURISM';
-        }
+        amenity.match_score = score;
+      }
+      
+      // Sort amenities by score descending
+      amenities.sort((a, b) => b.match_score - a.match_score);
+      
+      if (amenities.length > 0) {
+        matchedAmenity = amenities[0];
+        bestMatchScore = matchedAmenity.match_score;
+        // Transform stopType based on amenity
+        if (matchedAmenity.type === 'CAFE') stopType = 'CAFE';
+        if (matchedAmenity.type === 'RESTAURANT') stopType = 'RESTAURANT';
+        if (matchedAmenity.type === 'MALL') stopType = 'MALL';
+        if (matchedAmenity.type === 'HOTEL') stopType = 'HOTEL';
+        if (matchedAmenity.type === 'TOURIST_ATTRACTION') stopType = 'TOURISM';
       }
       
       return {

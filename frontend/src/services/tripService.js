@@ -4,6 +4,12 @@ export const tripService = {
   planTrip: async (tripPayload) => {
     return await apiClient.post('/trips/plan', tripPayload);
   },
+  suggestVenues: async (payload) => {
+    return await apiClient.post('/trips/suggest-venues', payload);
+  },
+  simulateStep: async (payload) => {
+    return await apiClient.post('/trips/simulate-step', payload);
+  },
   replanTrip: async (tripId, telemetryData) => {
     return await apiClient.put(`/trips/${tripId}/replan`, telemetryData);
   },
