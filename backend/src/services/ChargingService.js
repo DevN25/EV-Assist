@@ -35,7 +35,7 @@ const ChargingService = {
     };
   },
 
-  getOptimalChargers: async (polygonArray, userPrefFastCharge) => {
+  getOptimalChargers: async (polygonArray, userPrefFastCharge, radiusKm = 30) => {
     try {
       logInfo('ChargingService', 'Orchestrating charger retrieval and recommendation');
 
@@ -44,7 +44,7 @@ const ChargingService = {
       // let localStations = await ChargingStation.find({ ...geoQuery });
       
       // 2. Fetch live data via Integration Client to ensure status is up to date
-      const liveStations = await OpenChargeMapClient.getStationsNearPolygon(polygonArray);
+      const liveStations = await OpenChargeMapClient.getStationsNearPolygon(polygonArray, radiusKm);
       
       // 2.5 Normalize raw schema to internal schema
       const normalizedStations = (liveStations || []).map(ChargingService.normalizeCharger);

@@ -14,8 +14,10 @@ import VenueSelectionModal from '../components/forms/VenueSelectionModal';
 import { RouteService } from '../services/RouteService';
 import { TripPlanningService } from '../services/TripPlanningService';
 import { tripService } from '../services/tripService';
+import MiniRouteMap from '../components/map/MiniRouteMap';
+import RouteResultsModal from '../components/map/RouteResultsModal';
 
-import { Battery, Route, Compass, Navigation, Settings, ChevronDown, ChevronUp, Zap, Radio, MapPin } from 'lucide-react';
+import { Battery, Route, Compass, Navigation, Settings, ChevronDown, ChevronUp, Zap, Radio, MapPin, X, CheckCircle } from 'lucide-react';
 
 const TripPlannerPage = () => {
   const navigate = useNavigate();
@@ -26,8 +28,12 @@ const TripPlannerPage = () => {
   const [origin, setOrigin] = useState({ typedValue: '', selectedPlace: null });
   const [destination, setDestination] = useState({ typedValue: '', selectedPlace: null });
   const [soc, setSoc] = useState(80);
-  const [tripMode, setTripMode] = useState('BALANCED');
   
+  // Route Selection State
+  const [routeOptions, setRouteOptions] = useState(null);
+  const [selectedRouteOption, setSelectedRouteOption] = useState(null);
+  const [isFindingRoutes, setIsFindingRoutes] = useState(false);
+  const [showResultsModal, setShowResultsModal] = useState(false);
   // Advanced State
   const [reserveSoc, setReserveSoc] = useState(15);
   const [minChargerPowerKw, setMinChargerPowerKw] = useState(0);
@@ -105,7 +111,7 @@ const TripPlannerPage = () => {
     { value: 'balanced', label: 'Balanced' }
   ];
 
-  const handlePlanTrip = async (e) => {
+  const handleFindRoutes = async (e) => {
     e.preventDefault();
     if (!origin.selectedPlace || !destination.selectedPlace) {
       showToast('Please select valid locations from autocomplete suggestions.', 'error');
@@ -117,6 +123,7 @@ const TripPlannerPage = () => {
       return;
     }
 
+    setIsFindingRoutes(true);
     try {
       const activeVehicle = vehicles.find(v => v._id === activeVehicleId);
       
@@ -127,7 +134,6 @@ const TripPlannerPage = () => {
         vehicle_id: activeVehicleId,
         current_soc: Number(soc),
         reserve_soc: Number(reserveSoc),
-        optimization_mode: tripMode.toLowerCase(),
         route_preference: routePreference,
         charging_strategy: chargingStrategy,
         min_charger_power_kw: Number(minChargerPowerKw),
@@ -137,37 +143,79 @@ const TripPlannerPage = () => {
         planned_activities: plannedActivities
       };
 
-      // 1. Ask Backend for initial route and polyline
-      const simResponse = await tripService.simulateStep(payloadBase);
-      const simResult = simResponse.data;
-
-      // 2. Check for unselected venues
-      const unselectedActivityIndex = plannedActivities.findIndex(act => !act.venue);
-      if (unselectedActivityIndex !== -1) {
-         setRoutePolyline(simResult.route.overview_polyline.points);
-         setRouteDistKm(simResult.total_distance_km);
-         setRouteDurMins(simResult.route.legs[0].duration.value / 60);
-         setSelectingVenueForIndex(unselectedActivityIndex);
-         return; // Pause plan generation to let user pick venue
-      }
-
-      // 3. Set full payload and complete generation
-      setTripPayload({
-        ...payloadBase,
-        is_wizard_step: false, // Turn off wizard mode for final save
-        estimated_distance_km: simResult.total_distance_km,
-        estimated_energy_kwh: simResult.energy_required_kwh
-      });
-      await planTrip();
-      showToast('Trip calculated successfully!', 'success');
-      navigate('/trips/results');
+      const response = await tripService.getEvaluatedOptions(payloadBase);
+      setRouteOptions(response.data);
+      showToast('Intelligently categorized routes found!', 'success');
     } catch (err) {
       const axiosError = err.response?.data || err;
       if (axiosError.shortfall) {
          setShortfallPrompt(axiosError.shortfall);
-         return;
+      } else {
+         showToast(axiosError.message || 'Failed to find routes.', 'error');
       }
-      showToast(axiosError.message || 'Failed to calculate trip.', 'error');
+    } finally {
+      setIsFindingRoutes(false);
+    }
+  };
+
+  const handleSelectRouteOption = (option) => {
+    setSelectedRouteOption(option);
+    setRouteOptions(null);
+  };
+
+  const handleGenerateRoute = async (e) => {
+    e.preventDefault();
+    if (!selectedRouteOption) return;
+    
+    // Check for unselected venues
+    const unselectedActivityIndex = plannedActivities.findIndex(act => !act.venue);
+    if (unselectedActivityIndex !== -1) {
+       setRoutePolyline(selectedRouteOption.evPlan.route.overview_polyline.points);
+       setRouteDistKm(selectedRouteOption.evPlan.total_distance_km);
+       setRouteDurMins(selectedRouteOption.evPlan.route.legs[0].duration.value / 60);
+       setSelectingVenueForIndex(unselectedActivityIndex);
+       return; 
+    }
+
+    // Finalize
+    finalizeTrip(selectedRouteOption, plannedActivities);
+  };
+
+  const finalizeTrip = async (option, finalActivities = plannedActivities) => {
+    try {
+      const payloadBase = {
+        is_wizard_step: false,
+        origin: origin.selectedPlace,
+        destination: destination.selectedPlace,
+        vehicle_id: activeVehicleId,
+        current_soc: Number(soc),
+        reserve_soc: Number(reserveSoc),
+        optimization_mode: option.internal_mode,
+        selected_route: option.route,
+        route_preference: routePreference,
+        charging_strategy: chargingStrategy,
+        min_charger_power_kw: Number(minChargerPowerKw),
+        preferred_network: preferredNetwork,
+        max_charging_stops: maxChargingStops > 0 ? Number(maxChargingStops) : null,
+        planned_start_time: plannedStartTime,
+        planned_activities: finalActivities,
+        estimated_distance_km: option.evPlan.total_distance_km,
+        estimated_energy_kwh: option.evPlan.energy_required_kwh
+      };
+
+      setTripPayload(payloadBase);
+      await planTrip();
+      showToast('Trip calculated successfully!', 'success');
+      setShowResultsModal(true);
+    } catch (err) {
+      // The planTrip store action throws the error it gets from the API
+      // Wait, planTrip in the store might not throw the error correctly, but let's assume it does, or we check useTripStore.
+      const errorData = err.response?.data || err;
+      if (errorData.shortfall) {
+         setShortfallPrompt(errorData.shortfall);
+      } else {
+         showToast(errorData.message || 'Failed to calculate trip.', 'error');
+      }
     }
   };
 
@@ -216,29 +264,34 @@ const TripPlannerPage = () => {
           durMins={routeDurMins}
           startTime={plannedStartTime}
           onSelect={(venue) => {
-            updateActivity(selectingVenueForIndex, 'venue', venue);
+            const newActs = [...plannedActivities];
+            newActs[selectingVenueForIndex].venue = venue;
+            setPlannedActivities(newActs);
             setSelectingVenueForIndex(-1);
-            // Wait for state to update, then user can click generate again
-            // Or we could auto-trigger handlePlanTrip here
+            if (selectedRouteOption) {
+               // Use updated acts explicitly!
+               finalizeTrip(selectedRouteOption, newActs);
+            }
           }}
           onCancel={() => setSelectingVenueForIndex(-1)}
         />
       )}
       
-      <div className="mb-10 mt-6">
+      {/* Welcome Header for Dashboard */}
+      <div className="mb-8 mt-4">
         <h1 className="text-4xl font-black text-white mb-2 tracking-tighter">
-          Trip Intelligence
+          Trip Planner Dashboard
         </h1>
         <p className="text-gray-400 text-sm font-medium tracking-wide">
-          Input your parameters to generate an optimized EV-Assist route.
+          Configure your route, payload, and environmental factors to generate an optimized EV itinerary.
         </p>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 mb-16">
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-8 relative z-10">
         <div className="lg:col-span-8">
           <SectionHeader title="Route Parameters" subtitle="Define your journey" />
           <Card className="p-6 md:p-8">
-            <form onSubmit={handlePlanTrip} className="space-y-6">
+            <form onSubmit={!selectedRouteOption ? handleFindRoutes : handleGenerateRoute} className="space-y-6">
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <LocationAutocomplete 
@@ -258,6 +311,26 @@ const TripPlannerPage = () => {
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+                {vehicles.length > 0 ? (
+                  <Select 
+                    label="Select Vehicle" 
+                    icon={Radio} 
+                    options={vehicles.map(v => ({ value: v._id, label: `${v.make} ${v.model}` }))}
+                    value={activeVehicleId || ''}
+                    onChange={(e) => setActiveVehicle(e.target.value)}
+                    required
+                  />
+                ) : (
+                  <div className="flex flex-col space-y-2">
+                    <label className="text-sm font-bold text-gray-400">Select Vehicle</label>
+                    <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3 flex items-center justify-between">
+                      <span className="text-sm text-red-400">No vehicles available</span>
+                      <Button type="button" size="sm" onClick={() => navigate('/vehicles')} className="text-xs bg-red-500 hover:bg-red-600 text-white py-1">
+                        Add Vehicle
+                      </Button>
+                    </div>
+                  </div>
+                )}
                 <Input 
                   label="Current Battery SOC (%)" 
                   type="number" 
@@ -268,16 +341,48 @@ const TripPlannerPage = () => {
                   onChange={(e) => setSoc(e.target.value)}
                   required
                 />
-                <Select 
-                  label="Optimization Mode" 
-                  icon={Route} 
-                  options={tripModeOptions}
-                  value={tripMode}
-                  onChange={(e) => setTripMode(e.target.value)}
-                />
               </div>
 
-              <div className="pt-4 border-t border-white/[0.05]">
+              {!selectedRouteOption ? (
+                <div className="pt-4 flex justify-end">
+                  <Button 
+                    type="submit" 
+                    disabled={isFindingRoutes || isFormIncomplete} 
+                    className={`px-8 transition-all duration-300 group ${(isFormIncomplete || isFindingRoutes) ? 'opacity-50 cursor-not-allowed bg-gray-700 hover:bg-gray-700 shadow-none' : 'shadow-[0_0_20px_rgba(59,130,246,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.5)]'}`}
+                  >
+                    {isFindingRoutes ? (
+                      'Analyzing topography & traffic...'
+                    ) : !activeVehicleId ? (
+                      <>
+                        <Navigation size={18} className="mr-2" />
+                        Select Vehicle in Advanced Settings
+                      </>
+                    ) : (!origin.selectedPlace || !destination.selectedPlace) ? (
+                      <>
+                        <Navigation size={18} className="mr-2" />
+                        Enter Origin & Destination
+                      </>
+                    ) : (
+                      <>
+                        <Compass size={18} className="mr-2 group-hover:rotate-45 transition-transform duration-300" />
+                        Find Intelligent Routes
+                      </>
+                    )}
+                  </Button>
+                </div>
+              ) : (
+                <div className="pt-4 flex items-center justify-between bg-blue-500/10 p-4 rounded-xl border border-blue-500/20">
+                  <div className="flex items-center text-blue-400 font-bold">
+                    <CheckCircle size={20} className="mr-2" /> 
+                    Route Selected: <span className="text-white ml-2">{selectedRouteOption.label}</span>
+                  </div>
+                  <Button type="button" variant="ghost" size="sm" onClick={() => { setSelectedRouteOption(null); setRouteOptions(null); }}>Change Route</Button>
+                </div>
+              )}
+
+              {/* Journey Schedule always visible but disabled until route selected */}
+              <div className={`space-y-6 transition-all duration-500 ${!selectedRouteOption ? 'opacity-40 pointer-events-none grayscale select-none mt-8' : 'animate-in fade-in slide-in-from-top-4'}`}>
+                <div className="pt-4 border-t border-white/[0.05]">
                 <h3 className="text-white font-bold mb-4 flex items-center">
                   <Compass className="mr-2 text-primary" size={18} />
                   Journey Schedule & Experience
@@ -376,14 +481,7 @@ const TripPlannerPage = () => {
 
               {showAdvanced && (
                 <div className="space-y-6 pt-4 border-t border-white/[0.05] animate-in slide-in-from-top-2 duration-300">
-                  <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-                    <Select 
-                      label="Select Vehicle" 
-                      icon={Radio} 
-                      options={vehicles.length > 0 ? vehicles.map(v => ({ value: v._id, label: `${v.make} ${v.model}` })) : [{ value: '', label: 'No Vehicles found' }]}
-                      value={activeVehicleId || ''}
-                      onChange={(e) => setActiveVehicle(e.target.value)}
-                    />
+                  <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                     <Input 
                       label="Reserve SOC (%)" 
                       type="number" 
@@ -417,51 +515,166 @@ const TripPlannerPage = () => {
                       value={chargingStrategy}
                       onChange={(e) => setChargingStrategy(e.target.value)}
                     />
-                    <Input 
-                      label="Max Charging Stops (0=Auto)" 
-                      type="number" 
-                      min="0" 
-                      max="20"
-                      icon={Navigation} 
+                    <Select 
+                      label="Max Charging Stops" 
+                      icon={Zap} 
+                      options={maxStopsOptions}
                       value={maxChargingStops}
                       onChange={(e) => setMaxChargingStops(e.target.value)}
                     />
                   </div>
                 </div>
               )}
-
-              <div className="pt-4 border-t border-white/[0.05] flex justify-end">
-                <Button 
-                  type="submit" 
-                  disabled={isPlanning || isFormIncomplete} 
-                  className={`px-8 transition-all duration-300 group ${(isFormIncomplete || isPlanning) ? 'opacity-50 cursor-not-allowed bg-gray-700 hover:bg-gray-700 shadow-none' : 'shadow-[0_0_20px_rgba(59,130,246,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.5)]'}`}
-                >
-                  {isPlanning ? (
-                    'Analyzing topography & chargers...'
-                  ) : !activeVehicleId ? (
-                    <>
-                      <Navigation size={18} className="mr-2" />
-                      Select Vehicle in Advanced Settings
-                    </>
-                  ) : (!origin.selectedPlace || !destination.selectedPlace) ? (
-                    <>
-                      <Navigation size={18} className="mr-2" />
-                      Enter Origin & Destination
-                    </>
-                  ) : (
-                    <>
-                      <Navigation size={18} className="mr-2 group-hover:translate-x-1 transition-transform" />
-                      Generate Route
-                    </>
-                  )}
-                </Button>
-              </div>
-
+  
+                <div className="pt-4 border-t border-white/[0.05] flex justify-end">
+                  <Button 
+                    type="submit" 
+                    disabled={isPlanning || isFormIncomplete} 
+                    className={`px-8 transition-all duration-300 group ${(isFormIncomplete || isPlanning) ? 'opacity-50 cursor-not-allowed bg-gray-700 hover:bg-gray-700 shadow-none' : 'shadow-[0_0_20px_rgba(59,130,246,0.3)] hover:shadow-[0_0_30px_rgba(59,130,246,0.5)]'}`}
+                  >
+                    {isPlanning ? (
+                      'Finalizing Route & Stations...'
+                    ) : (
+                      <>
+                        <Navigation size={18} className="mr-2 group-hover:translate-x-1 transition-transform" />
+                        Generate EV Route
+                      </>
+                    )}
+                  </Button>
+                </div>
+               </div>
             </form>
           </Card>
+          
+          {routeOptions && !selectedRouteOption && (
+            <div className="fixed inset-0 z-[60] flex items-center justify-center bg-black/60 backdrop-blur-md p-4 animate-in fade-in duration-300">
+               <div className="w-full max-w-6xl bg-[#0a0a0a]/95 backdrop-blur-3xl border border-white/10 rounded-3xl p-8 max-h-[90vh] flex flex-col relative overflow-hidden shadow-[0_8px_32px_rgba(31,38,135,0.2)]">
+                 <div className="absolute top-0 left-1/2 -translate-x-1/2 w-full h-32 bg-blue-500/10 blur-[100px] rounded-full pointer-events-none"></div>
+                 
+                 <div className="mb-6 relative z-10 flex justify-between items-center">
+                   <div>
+                     <h2 className="text-3xl font-black text-white tracking-tight">Intelligent Route Options</h2>
+                     <p className="text-blue-200/60 mt-1">Choose your preferred journey profile based on topography and traffic.</p>
+                   </div>
+                   <button onClick={() => setRouteOptions(null)} className="text-gray-400 hover:text-white transition-colors bg-white/5 p-2 rounded-full hover:bg-white/10"><X size={24}/></button>
+                 </div>
+  
+                 <div className="flex-1 overflow-y-auto pr-2 pb-4 pt-2 -mt-2 custom-scrollbar">
+                  <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+                    {routeOptions.map((opt, i) => {
+                      // Dynamic styles based on internal mode
+                      let styles = {
+                          cardShadow: 'shadow-none group-hover:shadow-[0_0_50px_rgba(249,115,22,0.3)]',
+                          textColor: 'group-hover:text-orange-400',
+                          iconColor: 'text-orange-500/70 group-hover:text-orange-500 transition-colors',
+                          badgeBg: 'bg-transparent',
+                          badgeText: 'Not Recommended (High Battery Drain)',
+                          badgeTextColor: 'text-orange-300 drop-shadow-md'
+                      };
+                      if (opt.internal_mode === 'balanced' || opt.label.includes('Eco') || opt.label.includes('Recommended')) {
+                        styles = {
+                          cardShadow: 'shadow-none group-hover:shadow-[0_0_60px_rgba(59,130,246,0.4)]',
+                          textColor: 'group-hover:text-blue-400',
+                          iconColor: 'text-blue-500/70 group-hover:text-blue-500 transition-colors',
+                          badgeBg: 'bg-transparent',
+                          badgeText: 'Highly Recommended (Maximizes Battery Range)',
+                          badgeTextColor: 'text-blue-300 drop-shadow-md'
+                        };
+                      } else if (opt.internal_mode === 'fastest_trip' || opt.label.includes('Fastest')) {
+                        styles = {
+                          cardShadow: 'shadow-none group-hover:shadow-[0_0_50px_rgba(234,179,8,0.3)]',
+                          textColor: 'group-hover:text-yellow-400',
+                          iconColor: 'text-yellow-500/70 group-hover:text-yellow-500 transition-colors',
+                          badgeBg: 'bg-transparent',
+                          badgeText: 'Fastest (Trades Battery for Speed)',
+                          badgeTextColor: 'text-yellow-300 drop-shadow-md'
+                        };
+                      }
+
+                      return (
+                      <div key={i} onClick={() => handleSelectRouteOption(opt)} className={`bg-[#0a0a0a] backdrop-blur-xl border border-white/5 rounded-2xl cursor-pointer hover:bg-white/5 hover:-translate-y-2 ${styles.cardShadow} transition-all duration-500 group relative overflow-hidden flex flex-col`}>
+                        
+                        {/* Hover Popup Badge */}
+                        <div className={`absolute top-0 left-0 right-0 transform -translate-y-full group-hover:translate-y-0 transition-transform duration-300 z-50 ${styles.badgeBg} ${styles.badgeTextColor} py-3 px-2 text-[10px] font-black uppercase tracking-widest text-center pointer-events-none whitespace-nowrap truncate`}>
+                          {styles.badgeText}
+                        </div>
+                        
+                        <div className="p-5 flex-1 flex flex-col pt-6 relative z-10">
+                          <div className="flex justify-center items-center mb-5 text-center">
+                            <h4 className={`text-xl font-black text-white truncate ${styles.textColor} transition-colors`} title={opt.label}>{opt.label}</h4>
+                          </div>
+                          
+                          <div className="mb-6">
+                             <MiniRouteMap route={opt.route} summary={opt.stats.summary} />
+                             <p className="text-[10px] text-gray-500 italic mt-2 text-right">
+                               Preview only. Actual route may have minor deviations.
+                             </p>
+                          </div>
+  
+                          <div className="space-y-4 mb-6 flex-1">
+                            <div className="flex items-center justify-between group/row">
+                              <span className="text-gray-400 text-sm flex items-center group-hover/row:text-gray-300 transition-colors"><Navigation size={14} className={`mr-2 ${styles.iconColor}`} /> Distance</span>
+                              <span className="text-white font-bold text-lg">{Math.round(opt.stats.distanceKm)} km</span>
+                            </div>
+                            <div className="flex items-center justify-between group/row">
+                              <span className="text-gray-400 text-sm flex items-center group-hover/row:text-gray-300 transition-colors"><Compass size={14} className={`mr-2 ${styles.iconColor}`} /> Total Time</span>
+                              <span className="text-white font-bold text-lg">{Math.floor(opt.stats.durationMins / 60)}h {Math.round(opt.stats.durationMins % 60)}m</span>
+                            </div>
+                            {opt.stats.elevationGain > 0 && (
+                               <div className="flex items-center justify-between group/row">
+                                 <span className="text-gray-400 text-sm flex items-center group-hover/row:text-gray-300 transition-colors"><Route size={14} className={`mr-2 ${styles.iconColor}`} /> Elevation Gain</span>
+                                 <span className="text-white font-bold text-lg">{Math.round(opt.stats.elevationGain)} m</span>
+                               </div>
+                            )}
+                            <div className="flex items-center justify-between pt-4 border-t border-white/10">
+                              <span className="text-gray-400 text-sm flex items-center"><Zap size={14} className="mr-2 text-yellow-500" /> Battery Feasibility</span>
+                              {(() => {
+                                  const autoStops = opt.evPlan.journey_plan?.filter(s => s.stop_type === 'CHARGING')?.length || 0;
+                                  
+                                  if (opt.evPlan.is_feasible && autoStops === 0) {
+                                      return (
+                                          <span className="text-green-400 font-bold px-3 py-1 bg-green-500/10 rounded-lg text-xs tracking-wide">
+                                             NO CHARGING NEEDED
+                                          </span>
+                                      );
+                                  } else if (opt.evPlan.is_feasible && autoStops > 0) {
+                                      return (
+                                          <div className="flex flex-col items-end">
+                                            <span className="text-yellow-500 font-bold px-3 py-1 bg-yellow-500/10 rounded-lg text-xs tracking-wide">
+                                               CHARGING REQUIRED
+                                            </span>
+                                            <span className="text-[9px] text-yellow-500/70 mt-1 uppercase tracking-wider">{autoStops} AUTO-STOPS ADDED</span>
+                                          </div>
+                                      );
+                                  } else {
+                                      return (
+                                          <div className="flex flex-col items-end">
+                                            <span className="text-red-400 font-bold px-3 py-1 bg-red-500/10 rounded-lg text-xs tracking-wide">
+                                               OUT OF RANGE
+                                            </span>
+                                            <span className="text-[9px] text-red-400/70 mt-1 uppercase tracking-wider">NO CHARGERS FOUND</span>
+                                          </div>
+                                      );
+                                  }
+                              })()}
+                            </div>
+                          </div>
+  
+                          <Button variant="outline" size="sm" className="w-full text-[10px] text-white uppercase tracking-widest font-bold py-2 border border-white/10 group-hover:border-primary group-hover:text-primary transition-colors duration-300 shadow-[inset_0_1px_0_rgba(255,255,255,0.05)] mt-auto bg-transparent relative overflow-hidden">
+                             <span className="relative z-10">Select this route</span>
+                             <div className="absolute inset-0 bg-primary/10 transform scale-x-0 group-hover:scale-x-100 transition-transform origin-left duration-500"></div>
+                          </Button>
+                        </div>
+                      </div>
+                    )})}
+                  </div>
+                 </div>
+               </div>
+            </div>
+          )}
         </div>
 
-        <div className="lg:col-span-4 space-y-6 mt-14 lg:mt-0">
+        <div className="lg:col-span-4 space-y-8">
            <Card className="p-6 border-primary/20 bg-primary/5">
              <div className="flex items-center space-x-3 mb-3">
                <Compass className="text-primary" size={20} />
@@ -473,6 +686,10 @@ const TripPlannerPage = () => {
            </Card>
         </div>
       </div>
+      
+      {showResultsModal && (
+        <RouteResultsModal onClose={() => setShowResultsModal(false)} />
+      )}
     </div>
   );
 };

@@ -11,6 +11,7 @@ import GlobalLoader from '../components/feedback/GlobalLoader';
 // Layouts (Placeholders to be built later)
 import ProtectedRoute from './ProtectedRoute';
 import PublicRoute from './PublicRoute';
+import MainLayout from '../layouts/MainLayout';
 
 // Pages
 import LandingPage from '../pages/LandingPage';

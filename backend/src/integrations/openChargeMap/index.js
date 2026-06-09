@@ -13,9 +13,9 @@ const client = axios.create({
 axiosRetry(client, { retries: config.retries, retryDelay: axiosRetry.exponentialDelay });
 
 const OpenChargeMapClient = {
-  getStationsNearPolygon: async (polygonArray) => {
+  getStationsNearPolygon: async (polygonArray, radiusKm = 30) => {
     try {
-      logInfo('OpenChargeMapClient', `Fetching stations for coordinate sampling`);
+      logInfo('OpenChargeMapClient', `Fetching stations for coordinate sampling with radius ${radiusKm}km`);
       
       const params = {
         maxresults: 100,
@@ -26,10 +26,12 @@ const OpenChargeMapClient = {
       if (polygonArray && polygonArray.length === 1) {
         params.latitude = polygonArray[0][0];
         params.longitude = polygonArray[0][1];
-        params.distance = 30; // Increased to 30km for a wider highway search
+        params.distance = radiusKm; 
         params.distanceunit = 'KM';
-      } else if (polygonArray && polygonArray.length >= 3) {
-        params.polygon = polygonArray.join(',');
+      } else if (polygonArray && polygonArray.length >= 2) {
+        // Flatten the array of [lat, lng] into a comma-separated string for OCM polyline parameter
+        params.polyline = polygonArray.map(p => `${p[0]},${p[1]}`).join(',');
+        params.distance = radiusKm;
       } else {
         throw new Error('Invalid coordinate array provided to OpenChargeMapClient');
       }

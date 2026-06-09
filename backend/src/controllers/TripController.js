@@ -13,6 +13,47 @@ const TripController = {
     }
   },
 
+  getEvaluatedOptions: async (req, res, next) => {
+    try {
+      const RouteService = require('../services/RouteService');
+      const { origin, destination, planned_start_time } = req.body;
+      
+      // 1. Fetch physical routes and evaluate traffic/elevation
+      const evaluatedRoutes = await RouteService.getEvaluatedAlternativeRoutes(origin, destination, planned_start_time);
+      
+      // 2. Run EV routing for each distinct option
+      const options = await Promise.all(evaluatedRoutes.map(async (option) => {
+         // Create a modified payload for this specific route and mode
+         const payload = {
+            ...req.body,
+            optimization_mode: option.internal_mode,
+            selected_route: option.route
+         };
+         
+         try {
+           const simResult = await TripOrchestrator.simulateWizardStep(req.user.id, payload);
+           return {
+             ...option,
+             evPlan: simResult
+           };
+         } catch (e) {
+           console.error("Failed to simulate option:", e);
+           return null;
+         }
+      }));
+      
+      const validOptions = options.filter(opt => opt !== null && opt.evPlan);
+
+      if (validOptions.length === 0) {
+         return res.status(400).json({ success: false, message: 'Failed to simulate routes.' });
+      }
+      
+      return successResponse(res, validOptions, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
   createTripPlan: async (req, res, next) => {
     try {
       // 1. If it's a wizard simulation step (simulate-step API logic)
@@ -47,6 +88,8 @@ const TripController = {
         planned_start_time: req.body.planned_start_time,
         planned_activities: req.body.planned_activities,
         is_route_feasible: true,
+        charging_cost_inr: tripPlan.charging_cost_inr,
+        energy_needed_kwh: tripPlan.energy_needed_kwh,
         charging_stops: [] 
       });
 
@@ -106,9 +149,16 @@ const TripController = {
         }
       }
 
-      // 4. Find chargers near this point (radius 10km mapped from point array)
-      const allChargers = await ChargingService.getOptimalChargers([[targetPoint[0], targetPoint[1]]], true);
+      // 4. Find chargers near this point (initial radius 30km mapped from point array)
+      let allChargers = await ChargingService.getOptimalChargers([[targetPoint[0], targetPoint[1]]], true, 30);
       
+      // If we found fewer than 5 active chargers in this rural/sparse area, expand the net to 80km!
+      if (allChargers.length < 5) {
+         console.log(`[TripController] Only found ${allChargers.length} chargers within 30km. Expanding search to 80km!`);
+         const expandedChargers = await ChargingService.getOptimalChargers([[targetPoint[0], targetPoint[1]]], true, 80);
+         // The service already sorts by heuristic, so we just take the expanded list
+         allChargers = expandedChargers;
+      }
       // 5. Evaluate amenities
       const candidates = [];
       const usedAmenityNames = new Set();

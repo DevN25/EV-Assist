@@ -29,6 +29,10 @@ const VehicleOrchestrator = {
         if (!baseSpec) throw new AppError('Vehicle specification not found in database', 400);
       }
 
+      if (baseSpec && baseSpec._id) {
+        delete baseSpec._id;
+      }
+
       const calculated = VehicleIntelligence.estimateDegradation(
         baseSpec,
         vehicleData.year,
@@ -86,6 +90,10 @@ const VehicleOrchestrator = {
           variant: variant
         }).lean();
         if (!baseSpec) throw new AppError('Vehicle specification not found in database', 400);
+      }
+
+      if (baseSpec && baseSpec._id) {
+        delete baseSpec._id;
       }
 
       const calculated = VehicleIntelligence.estimateDegradation(

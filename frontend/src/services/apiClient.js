@@ -36,7 +36,7 @@ apiClient.interceptors.response.use(
     }
     
     // Normalize errors so services don't have to parse Axios error objects deeply
-    const normalizedError = error.response?.data?.message || error.message || 'An unexpected error occurred';
+    const normalizedError = error.response?.data || { message: error.message || 'An unexpected error occurred' };
     return Promise.reject(normalizedError);
   }
 );

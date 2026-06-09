@@ -1,10 +1,11 @@
 import { NavLink } from 'react-router-dom';
-import { LayoutDashboard, Map, Car, MapPin, BarChart3, Settings, Zap } from 'lucide-react';
+import { LayoutDashboard, Map, Car, MapPin, BarChart3, Settings, Zap, Route } from 'lucide-react';
 
 const Sidebar = () => {
   const links = [
     { name: 'Dashboard', path: '/dashboard', icon: <LayoutDashboard size={18} strokeWidth={1.5} /> },
     { name: 'Plan Trip', path: '/trips/plan', icon: <Map size={18} strokeWidth={1.5} /> },
+    { name: 'Active Route', path: '/trips/results', icon: <Route size={18} strokeWidth={1.5} /> },
     { name: 'My Vehicles', path: '/vehicles', icon: <Car size={18} strokeWidth={1.5} /> },
     { name: 'Tourism', path: '/tourism', icon: <MapPin size={18} strokeWidth={1.5} /> },
     { name: 'Analytics', path: '/analytics', icon: <BarChart3 size={18} strokeWidth={1.5} /> }

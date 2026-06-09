@@ -37,6 +37,39 @@ const ChargingCurveService = {
       energy_added_kwh: parseFloat(energyAddedKwh.toFixed(2)),
       effective_power_kw: effectivePowerKw
     };
+  },
+
+  /**
+   * Calculates what SOC is achieved if the user stops for a fixed duration of time.
+   */
+  calculateSocForDuration: (vehicle, chargerKw, startSoc, durationMinutes, batteryCapacityKwh) => {
+    const vehicleMaxDc = vehicle.max_dc_charge_kw || 50;
+    const effectivePowerKw = Math.min(vehicleMaxDc, chargerKw || 50);
+    
+    let currentSoc = startSoc;
+    let energyAddedKwh = 0;
+    
+    for (let minute = 0; minute < durationMinutes; minute++) {
+      if (currentSoc >= 100) break;
+      
+      let efficiency = 0.4; // 80-100%
+      if (currentSoc < 60) efficiency = 1.0;
+      else if (currentSoc < 80) efficiency = 0.7;
+      
+      const actualPowerKw = effectivePowerKw * efficiency;
+      // Energy added in 1 minute (Kw * 1 hour / 60)
+      const kwhPerMinute = actualPowerKw / 60;
+      
+      energyAddedKwh += kwhPerMinute;
+      const socGain = (kwhPerMinute / batteryCapacityKwh) * 100;
+      currentSoc += socGain;
+    }
+    
+    return {
+      final_soc: Math.min(100, parseFloat(currentSoc.toFixed(2))),
+      energy_added_kwh: parseFloat(energyAddedKwh.toFixed(2)),
+      effective_power_kw: effectivePowerKw
+    };
   }
 };
 

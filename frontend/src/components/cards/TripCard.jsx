@@ -39,7 +39,7 @@ const TripCard = ({ trip }) => {
         <div className="bg-[#050505] p-3 rounded-xl border border-gray-800/40 transition-colors duration-[250ms] group-hover:border-gray-700/60 group-hover:bg-[#060606]">
           <p className="text-[9px] text-gray-500 uppercase tracking-widest mb-1.5 font-bold flex items-center"><BatteryCharging size={10} className="mr-1.5 text-gray-400" /> Stops</p>
           <p className="text-xl font-bold text-white flex items-center tracking-tight">
-            {trip.recommended_charger ? 1 : 0}
+            {trip.journey_plan ? trip.journey_plan.filter(s => s.stop_type === 'CHARGING').length : 0}
           </p>
         </div>
         <div className="bg-[#050505] p-3 rounded-xl border border-gray-800/40 transition-colors duration-[250ms] group-hover:border-gray-700/60 group-hover:bg-[#060606]">
@@ -119,6 +119,10 @@ const TripCard = ({ trip }) => {
 
                   const venueName = stop.charger?.station_name || stop.amenity?.name || (typeof stop.location === 'string' ? stop.location : 'Waypoint');
 
+                  const lat = stop.charger?.AddressInfo?.Latitude || stop.charger?.latitude || stop.amenity?.lat || stop.lat;
+                  const lng = stop.charger?.AddressInfo?.Longitude || stop.charger?.longitude || stop.amenity?.lng || stop.lng;
+                  const mapQuery = (lat && lng) ? `${lat},${lng}` : encodeURIComponent(venueName);
+
                   return (
                     <div key={idx} className="relative flex flex-col bg-[#050505] p-2.5 rounded border border-gray-800/30">
                       <div className="absolute -left-[23px] top-3 w-2 h-2 rounded-full bg-gray-800 ring-2 ring-[#050505]"></div>
@@ -139,7 +143,7 @@ const TripCard = ({ trip }) => {
                         </div>
                         {stop.stop_type !== 'START' && (
                           <a 
-                            href={`https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(venueName)}`}
+                            href={`https://www.google.com/maps/dir/?api=1&destination=${mapQuery}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="text-[9px] font-bold tracking-widest uppercase text-primary hover:text-white transition-colors flex items-center whitespace-nowrap bg-primary/10 px-2 py-1 rounded"

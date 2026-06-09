@@ -112,3 +112,7 @@ html {
   33% { transform: translate(10vw, 15vh) scale(0.9); }
   66% { transform: translate(-15vw, -15vh) scale(1.1); }
 }
+
+.leaflet-control-attribution {
+  display: none !important;
+}

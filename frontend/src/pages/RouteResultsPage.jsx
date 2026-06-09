@@ -28,8 +28,10 @@ const RouteResultsPage = () => {
     );
   }
 
-  // Use the newly integrated EV Intelligence Recommended Charger
-  const chargers = routeResults.recommended_charger ? [routeResults.recommended_charger] : [];
+  // Extract chargers from the dynamic journey plan
+  const chargers = routeResults.journey_plan 
+    ? routeResults.journey_plan.filter(stop => stop.stop_type === 'CHARGING' && stop.charger).map(stop => stop.charger)
+    : [];
   const tourism = routeResults.tourism_stops || [];
 
   return (
