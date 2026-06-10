@@ -257,6 +257,100 @@ const TripController = {
     } catch (error) {
       next(error);
     }
+  },
+
+  getSavedTrips: async (req, res, next) => {
+    try {
+      const trips = await Trip.find({ user_id: req.user.id, is_saved: true }).sort({ createdAt: -1 });
+      return successResponse(res, trips, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  getRecentTrips: async (req, res, next) => {
+    try {
+      const trips = await Trip.find({ user_id: req.user.id })
+        .sort({ createdAt: -1 })
+        .limit(10);
+      return successResponse(res, trips, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  getFrequentTrips: async (req, res, next) => {
+    try {
+      const mongoose = require('mongoose');
+      const frequentTrips = await Trip.aggregate([
+        { $match: { user_id: new mongoose.Types.ObjectId(req.user.id) } },
+        {
+          $group: {
+            _id: {
+              originName: "$origin.name",
+              destName: "$destination.name"
+            },
+            count: { $sum: 1 },
+            trip: { $first: "$$ROOT" }
+          }
+        },
+        { $sort: { count: -1 } },
+        { $limit: 3 }
+      ]);
+      
+      const trips = frequentTrips.map(ft => ft.trip);
+      return successResponse(res, trips, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  toggleSaveTrip: async (req, res, next) => {
+    try {
+      const { id } = req.params;
+      const { is_saved, saved_name } = req.body;
+      
+      const trip = await Trip.findOneAndUpdate(
+        { _id: id, user_id: req.user.id },
+        { is_saved, saved_name },
+        { new: true }
+      );
+      
+      if (!trip) {
+        // Fallback for custom error response
+        const err = new Error('Trip not found');
+        err.statusCode = 404;
+        throw err;
+      }
+      
+      return successResponse(res, trip, 200);
+    } catch (error) {
+      next(error);
+    }
+  },
+
+  getAnalytics: async (req, res, next) => {
+    try {
+      const trips = await Trip.find({ user_id: req.user.id });
+      let totalDistance = 0;
+      let totalChargingCost = 0;
+      
+      trips.forEach(trip => {
+        totalDistance += (trip.total_distance_km || 0);
+        totalChargingCost += (trip.charging_cost_inr || 0);
+      });
+      
+      // Assume gas car costs ~8 INR per km
+      const estimatedGasCost = totalDistance * 8;
+      const costSaved = Math.max(0, estimatedGasCost - totalChargingCost);
+      
+      return successResponse(res, {
+        total_distance_km: Math.round(totalDistance),
+        cost_saved_inr: Math.round(costSaved)
+      }, 200);
+    } catch (error) {
+      next(error);
+    }
   }
 };
 

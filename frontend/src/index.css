@@ -35,9 +35,7 @@ body {
   100% { stroke-dashoffset: 0; }
 }
 
-html {
-  scroll-behavior: smooth;
-}
+
 
 @layer utilities {
   /* Hide scrollbar for Chrome, Safari and Opera */

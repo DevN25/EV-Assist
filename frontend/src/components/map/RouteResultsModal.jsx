@@ -1,5 +1,6 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { useTripStore } from '../../stores/useTripStore';
+import { tripService } from '../../services/tripService';
 
 import SectionHeader from '../common/SectionHeader';
 import Button from '../common/Button';
@@ -8,10 +9,12 @@ import ChargerCard from '../cards/ChargerCard';
 import TourismCard from '../cards/TourismCard';
 import RouteMap from './RouteMap';
 
-import { Map as MapIcon, X } from 'lucide-react';
+import { Map as MapIcon, X, Bookmark } from 'lucide-react';
 
 const RouteResultsModal = ({ onClose }) => {
   const { routeResults } = useTripStore();
+  const [isSaving, setIsSaving] = useState(false);
+  const [isSaved, setIsSaved] = useState(routeResults?.is_saved || false);
 
   if (!routeResults) return null;
 
@@ -19,6 +22,25 @@ const RouteResultsModal = ({ onClose }) => {
     ? routeResults.journey_plan.filter(stop => stop.stop_type === 'CHARGING' && stop.charger).map(stop => stop.charger)
     : [];
   const tourism = routeResults.tourism_stops || [];
+
+  const handleSaveRoute = async () => {
+    setIsSaving(true);
+    try {
+      // Default name: "Origin to Destination"
+      const originName = routeResults.origin?.name || 'Origin';
+      const destName = routeResults.destination?.name || 'Destination';
+      
+      await tripService.toggleSaveTrip(routeResults._id, { 
+         is_saved: !isSaved, 
+         saved_name: !isSaved ? `${originName} to ${destName}` : '' 
+      });
+      setIsSaved(!isSaved);
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setIsSaving(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/80 backdrop-blur-md p-4 animate-in fade-in duration-300">
@@ -38,12 +60,23 @@ const RouteResultsModal = ({ onClose }) => {
               {routeResults.route_summary || 'Your dynamic trip itinerary with charging logistics.'}
             </p>
           </div>
-          <button 
-            onClick={onClose} 
-            className="text-gray-400 hover:text-white transition-colors bg-white/5 p-2 rounded-full hover:bg-white/10"
-          >
-            <X size={24}/>
-          </button>
+          <div className="flex items-center space-x-4">
+            <Button 
+               onClick={handleSaveRoute} 
+               disabled={isSaving}
+               variant={isSaved ? "primary" : "outline"}
+               className={`flex items-center transition-all ${isSaved ? 'bg-purple-600 hover:bg-purple-700 border-purple-500' : 'border-purple-500/30 text-purple-400 hover:bg-purple-500/10 hover:border-purple-500/60'}`}
+            >
+               <Bookmark size={16} className={`mr-2 ${isSaved ? 'fill-white' : ''}`} />
+               {isSaving ? 'Saving...' : (isSaved ? 'Saved to Bookmarks' : 'Save Route')}
+            </Button>
+            <button 
+              onClick={onClose} 
+              className="text-gray-400 hover:text-white transition-colors bg-white/5 p-2 rounded-full hover:bg-white/10"
+            >
+              <X size={24}/>
+            </button>
+          </div>
         </div>
 
         {/* Scrollable Content */}

@@ -111,6 +111,13 @@ const TripPlannerPage = () => {
     { value: 'balanced', label: 'Balanced' }
   ];
 
+  const maxStopsOptions = [
+    { value: 0, label: 'Auto' },
+    { value: 1, label: 'Max 1 Stop' },
+    { value: 2, label: 'Max 2 Stops' },
+    { value: 3, label: 'Max 3 Stops' }
+  ];
+
   const handleFindRoutes = async (e) => {
     e.preventDefault();
     if (!origin.selectedPlace || !destination.selectedPlace) {
@@ -321,9 +328,9 @@ const TripPlannerPage = () => {
                     required
                   />
                 ) : (
-                  <div className="flex flex-col space-y-2">
-                    <label className="text-sm font-bold text-gray-400">Select Vehicle</label>
-                    <div className="bg-red-500/10 border border-red-500/20 rounded-xl p-3 flex items-center justify-between">
+                  <div className="flex flex-col">
+                    <label className="text-sm font-medium text-gray-300 mb-1.5">Select Vehicle</label>
+                    <div className="bg-red-500/10 border border-red-500/20 rounded-lg px-4 py-2.5 flex items-center justify-between">
                       <span className="text-sm text-red-400">No vehicles available</span>
                       <Button type="button" size="sm" onClick={() => navigate('/vehicles')} className="text-xs bg-red-500 hover:bg-red-600 text-white py-1">
                         Add Vehicle

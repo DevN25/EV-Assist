@@ -19,7 +19,7 @@ import LoginPage from '../pages/LoginPage';
 import RegisterPage from '../pages/RegisterPage';
 import DashboardPage from '../pages/DashboardPage';
 import TripPlannerPage from '../pages/TripPlannerPage';
-import RouteResultsPage from '../pages/RouteResultsPage';
+import SavedRoutesPage from '../pages/SavedRoutesPage';
 import VehiclePage from '../pages/VehiclePage';
 import TourismPage from '../pages/TourismPage';
 import AnalyticsPage from '../pages/AnalyticsPage';
@@ -64,7 +64,7 @@ const AppRouter = () => {
           
           <Route path="/trips">
             <Route path="plan" element={<TripPlannerPage />} />
-            <Route path="results" element={<RouteResultsPage />} />
+            <Route path="saved" element={<SavedRoutesPage />} />
           </Route>
 
           <Route path="/vehicles" element={<VehiclePage />} />

@@ -6,7 +6,7 @@ export const BackgroundLayer = () => {
   const hexPattern = `url("data:image/svg+xml,%3Csvg width='60' height='103.92' viewBox='0 0 60 103.92' xmlns='http://www.w3.org/2000/svg'%3E%3Cpath d='M30 0 v 17.32 l 30 17.32 v 34.64 l -30 17.32 v 17.32 M30 17.32 l -30 17.32 v 34.64 l 30 17.32' stroke='white' stroke-width='1.5' fill='none' /%3E%3C/svg%3E")`;
 
   return (
-    <div className="fixed inset-0 z-[-1] overflow-hidden pointer-events-none bg-black">
+    <div className="fixed inset-0 z-[-1] overflow-hidden pointer-events-none bg-black transform-gpu will-change-transform">
 
       {/* Layer 1: Static Base Pattern (Extremely subtle now, drifting very slowly) */}
       <div className={`absolute inset-0 transition-opacity duration-700 animate-scroll-bg-slow ${baseOpacity} z-0`}
@@ -19,7 +19,7 @@ export const BackgroundLayer = () => {
       {/* Layer 2: The "Lightning" Intelligence Effect
           We use a CSS mask of the exact same hex grid, drifting synchronously with the background.
       */}
-      <div className="absolute inset-0 mix-blend-screen animate-scroll-bg-slow z-0"
+      <div className="absolute inset-0 animate-scroll-bg-slow z-0"
            style={{
              WebkitMaskImage: hexPattern,
              WebkitMaskSize: '80px 138.56px',

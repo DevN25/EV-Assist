@@ -1,7 +1,18 @@
-import React, { useMemo } from 'react';
-import { MapContainer, TileLayer, Polyline, Marker } from 'react-leaflet';
+import React, { useMemo, useEffect } from 'react';
+import { MapContainer, TileLayer, Polyline, Marker, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+
+const ResizeMap = () => {
+  const map = useMap();
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      map.invalidateSize();
+    }, 250);
+    return () => clearTimeout(timer);
+  }, [map]);
+  return null;
+};
 
 // Simple polyline decoder
 const decodePolyline = (str, precision = 5) => {
@@ -67,6 +78,7 @@ const MiniRouteMap = ({ route, summary }) => {
       <div className="absolute inset-0 z-10 opacity-70 group-hover:opacity-100 transition-opacity duration-500">
         {bounds && decodedPath.length > 0 && (
           <MapContainer bounds={bounds} zoomControl={false} attributionControl={false} dragging={true} scrollWheelZoom={true} style={{ height: '100%', width: '100%', background: 'transparent' }}>
+            <ResizeMap />
             <TileLayer
               url="https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png"
             />

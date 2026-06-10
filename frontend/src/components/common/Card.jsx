@@ -1,12 +1,7 @@
-import { useMemo } from 'react';
-
 const Card = ({ children, className = '', glass = true, noPadding = false }) => {
-  // Generate a stable random delay so cards organically drift independently
-  const animationDelay = useMemo(() => `${(Math.random() * -15).toFixed(2)}s`, []);
-  const animationDuration = useMemo(() => `${(Math.random() * 4 + 8).toFixed(2)}s`, []);
 
   // Premium iOS Dark Glass (Sheer dark base, heavy blur)
-  const base = "transition-all duration-[300ms] will-change-transform transform-gpu";
+  const base = "transition-all duration-[300ms]";
   const bg = glass 
     ? "bg-black/45" 
     : "bg-[#0A0A0A]";
@@ -14,17 +9,10 @@ const Card = ({ children, className = '', glass = true, noPadding = false }) => 
   const padding = noPadding ? "" : "p-6";
   
   return (
-    <div 
-      className="animate-[floatCard_ease-in-out_infinite] h-full"
-      style={{ 
-        animationDelay, 
-        animationDuration,
-        willChange: 'transform' 
-      }}
-    >
+    <div className="h-full">
       {/* Outer wrapper provides the padding for the 2px beam edge and holds the massive un-clipped shadow */}
       {/* We apply the hover lift animation here so the laser layer lifts WITH the glass, preventing overlap! */}
-      <div className="relative p-[2px] rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.4)] hover:shadow-[0_20px_50px_rgba(0,0,0,0.7),0_10px_20px_rgba(0,0,0,0.5)] group h-full flex flex-col transition-all duration-[400ms] ease-out hover:-translate-y-2">
+      <div className="relative p-[2px] rounded-xl shadow-[0_8px_30px_rgba(0,0,0,0.4)] hover:shadow-[0_20px_50px_rgba(0,0,0,0.7),0_10px_20px_rgba(0,0,0,0.5)] group h-full flex flex-col transition-all duration-[400ms] ease-out">
         
         {/* ISOLATED BEAM WRAPPER: Traps overflow-hidden strictly to prevent scrollbars without breaking the mask */}
         <div className="absolute inset-0 rounded-xl overflow-hidden pointer-events-none">

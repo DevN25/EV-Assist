@@ -117,13 +117,13 @@ const TripOrchestrator = {
        const arrivalAtVenueTime = new Date(currentState.startTime.getTime() + (currentState.elapsedMins + driveMins) * 60000);
        if (arrivalAtVenueTime.getHours() >= 22 || arrivalAtVenueTime.getHours() <= 4) {
           if (act.type !== 'HOTEL') {
-            isFeasible = false;
+            // isFeasible = false; // BUG FIX: Do not mark trip as infeasible just because it's a night drive.
             shortfall = {
                time: arrivalAtVenueTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                reason: 'NIGHT_DRIVE_WARNING',
                location: { lat: vLat, lng: vLng }
             };
-            break;
+            // break;
           }
        }
 
@@ -184,6 +184,9 @@ const TripOrchestrator = {
        // Drive to destination
        let distToDest = RouteCorridorService.calculateDistanceAlongPolyline(decodedPath, currentState.polyIndex, destPolyIndex);
        let safeRangeKm = ((currentState.soc - MIN_SAFE_SOC) / 100) * batteryCapacityKwh / efficiencyKwhPerKm;
+       
+       require('fs').appendFileSync('trip_debug.log', `\ndistToDest: ${distToDest}, safeRangeKm: ${safeRangeKm}, soc: ${currentState.soc}, MIN: ${MIN_SAFE_SOC}, cap: ${batteryCapacityKwh}, eff: ${efficiencyKwhPerKm}\n`);
+
        
        let autoCalibrateFailCount = 0;
        let targetSearchDist = safeRangeKm * 0.9;
@@ -308,16 +311,17 @@ const TripOrchestrator = {
           
           const arrivalAtDestTime = new Date(currentState.startTime.getTime() + (currentState.elapsedMins + driveMins) * 60000);
           if (arrivalAtDestTime.getHours() >= 22 || arrivalAtDestTime.getHours() <= 4) {
-             isFeasible = false;
+             // isFeasible = false;
              shortfall = {
                 time: arrivalAtDestTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
                 reason: 'NIGHT_DRIVE_WARNING',
                 location: { lat: decodedPath[destPolyIndex][0], lng: decodedPath[destPolyIndex][1] }
              };
-          } else {
-             journeyPlan.push({ 
-                stop_type: 'DRIVE', 
-                duration_minutes: Math.floor(driveMins),
+          } // else removed so journeyPlan.push still runs
+
+          journeyPlan.push({ 
+             stop_type: 'DRIVE', 
+             duration_minutes: Math.floor(driveMins),
                 arrival_time: getIsoTime(currentState.elapsedMins),
                 departure_time: getIsoTime(currentState.elapsedMins + Math.floor(driveMins))
              });
@@ -333,7 +337,6 @@ const TripOrchestrator = {
                 departure_time: getIsoTime(currentState.elapsedMins)
              });
           }
-       }
     }
 
     const chargingStops = journeyPlan.filter(s => s.stop_type === 'CHARGING');

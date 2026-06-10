@@ -60,6 +60,8 @@ const tripSchema = new mongoose.Schema({
   planned_activities: [{ type: mongoose.Schema.Types.Mixed }],
   replan_count: { type: Number, default: 0, min: 0 },
   status: { type: String, enum: ['ACTIVE', 'COMPLETED', 'CANCELLED', 'REPLANNING'], default: 'ACTIVE' },
+  is_saved: { type: Boolean, default: false },
+  saved_name: { type: String },
   charging_stops: [chargingStopSchema]
 }, { timestamps: true });
 

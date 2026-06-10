@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import Card from '../common/Card';
 import Button from '../common/Button';
 import { Route, MapPin, Navigation, Banknote, BatteryCharging, ChevronRight, Zap, Coffee, Utensils, ShoppingBag, Hotel, Car } from 'lucide-react';
+import MiniRouteMap from '../map/MiniRouteMap';
 
-const TripCard = ({ trip }) => {
+const TripCard = ({ trip, hideMiniMap = false }) => {
   const [isExpanded, setIsExpanded] = useState(false);
 
   return (
@@ -12,8 +13,8 @@ const TripCard = ({ trip }) => {
       {/* Soft directional illumination (Top right ambient light) */}
       <div className="absolute top-[-20%] right-[-10%] w-64 h-64 bg-primary/5 rounded-full -z-10 blur-[80px] transition-all duration-700 pointer-events-none group-hover:opacity-100 opacity-60 group-hover:bg-primary/10"></div>
       
-      <div className="flex justify-between items-start mb-8 relative z-10">
-        <div className="flex-1 w-full">
+      <div className="flex flex-col md:flex-row justify-between items-start mb-8 relative z-10 gap-6">
+        <div className="flex-1 w-full md:w-2/3">
           <div className="flex items-center text-xs font-medium mb-5 w-full">
             <span className="text-gray-400 truncate max-w-[100px] flex items-center tracking-wide">
               <MapPin size={12} className="mr-1.5 text-gray-500" /> {trip.origin}
@@ -33,6 +34,13 @@ const TripCard = ({ trip }) => {
           </div>
           <h3 className="text-4xl font-black text-white tracking-tighter flex items-end drop-shadow-sm">{trip.total_distance_km} <span className="text-[10px] font-bold text-gray-500 tracking-widest uppercase ml-2 mb-1.5">Total KM</span></h3>
         </div>
+        
+        {/* Render Map if route is available */}
+        {!hideMiniMap && trip.route && (
+           <div className="hidden md:block w-1/3 h-32 rounded-xl overflow-hidden border border-gray-800/40 relative shadow-inner">
+             <MiniRouteMap route={trip.route} summary={false} />
+           </div>
+        )}
       </div>
       
       <div className="grid grid-cols-3 gap-3 mb-6 relative z-10">

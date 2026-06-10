@@ -18,5 +18,20 @@ export const tripService = {
   },
   getTripDetails: async (tripId) => {
     return await apiClient.get(`/trips/${tripId}`);
+  },
+  getAnalytics: async () => {
+    return await apiClient.get('/trips/analytics');
+  },
+  getSavedTrips: async () => {
+    return await apiClient.get('/trips/saved');
+  },
+  getRecentTrips: async () => {
+    return await apiClient.get('/trips/recent');
+  },
+  getFrequentTrips: async () => {
+    return await apiClient.get('/trips/frequent');
+  },
+  toggleSaveTrip: async (tripId, data) => {
+    return await apiClient.put(`/trips/${tripId}/save`, data);
   }
 };

@@ -7,6 +7,22 @@ const GlobalModal = () => {
 
   const renderContent = () => {
     switch(activeModal) {
+      case 'COMING_SOON':
+        return (
+          <div className="text-center p-4">
+             <div className="mx-auto bg-primary/10 w-16 h-16 flex items-center justify-center rounded-full mb-4 ring-1 ring-primary/30">
+                <span className="text-primary text-2xl animate-[spin_4s_linear_infinite]">🧭</span>
+             </div>
+             <h2 className="text-2xl font-bold mb-3 text-white tracking-tight">{modalProps.title || 'Coming Soon'}</h2>
+             <p className="text-gray-400 mb-8 text-sm leading-relaxed">{modalProps.content || 'This feature is currently under active development.'}</p>
+             <button 
+               onClick={closeModal} 
+               className="px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-white/10 rounded-lg text-white w-full font-bold transition-colors"
+             >
+               Got It
+             </button>
+          </div>
+        );
       default:
         return (
           <div className="text-center">
