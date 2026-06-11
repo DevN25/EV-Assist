@@ -25,7 +25,7 @@ import TourismPage from '../pages/TourismPage';
 import AnalyticsPage from '../pages/AnalyticsPage';
 import ProfilePage from '../pages/ProfilePage';
 import PreferencesPage from '../pages/PreferencesPage';
-import UIShowcasePage from '../pages/UIShowcasePage';
+
 
 const AppRouter = () => {
   const { checkSession, isAuthenticated } = useAuthStore();
@@ -77,9 +77,6 @@ const AppRouter = () => {
           </Route>
 
         </Route>
-
-        {/* Development Routes */}
-        <Route path="/showcase" element={<UIShowcasePage />} />
 
         {/* Catch-All */}
         <Route path="*" element={<Navigate to="/" replace />} />

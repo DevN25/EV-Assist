@@ -3,7 +3,10 @@ import Button from '../common/Button';
 import { Battery, Zap, ChevronRight, Settings2, Car } from 'lucide-react';
 
 const VehicleCard = ({ vehicle, onSelect, onDelete }) => {
-  const batteryPercent = Math.round((vehicle.estimated_real_world_range_km / 600) * 100);
+  const rangeKm = vehicle.estimated_real_world_range_km || vehicle.vehicle_range_km || 0;
+  const batteryKwh = vehicle.effective_battery_capacity_kwh || vehicle.battery_capacity_kwh || '?';
+  const maxKw = vehicle.max_dc_charge_kw || vehicle.max_fast_charge_kw || '?';
+  const batteryPercent = Math.round((rangeKm / 600) * 100) || 0;
   
   return (
     <Card className="relative overflow-hidden hover:border-primary/20 hover:border-t-primary/30 transition-all duration-[250ms] group focus-visible:ring-2 focus-visible:ring-primary focus-visible:outline-none" tabIndex={0}>
@@ -19,11 +22,11 @@ const VehicleCard = ({ vehicle, onSelect, onDelete }) => {
       <div className="flex justify-between items-start mb-6 relative z-10">
         <div>
           <h3 className="text-xl font-bold text-white tracking-tight">{vehicle.make} {vehicle.model}</h3>
-          <p className="text-xs text-gray-500 font-medium tracking-wide mt-1">{vehicle.year} • {vehicle.effective_battery_capacity_kwh} kWh Battery</p>
+          <p className="text-xs text-gray-500 font-medium tracking-wide mt-1">{vehicle.year} • {batteryKwh} kWh Battery</p>
         </div>
         <div className="bg-[#050505] text-primary px-3 py-1.5 rounded text-xs font-bold border border-primary/20 shadow-[inset_0_0_10px_rgba(59,130,246,0.1)] flex items-center group-hover:shadow-[0_0_15px_rgba(59,130,246,0.2)] transition-all duration-[250ms]">
           <Zap size={14} className="mr-1.5" strokeWidth={2} />
-          {vehicle.estimated_real_world_range_km} km
+          {rangeKm} km
         </div>
       </div>
       
@@ -43,7 +46,7 @@ const VehicleCard = ({ vehicle, onSelect, onDelete }) => {
           {vehicle.connector_types?.[0] || 'CCS'}
         </span>
         <span className="text-[9px] uppercase font-bold tracking-widest bg-[#050505] text-secondary px-2.5 py-1.5 rounded border border-secondary/20">
-          Max {vehicle.max_dc_charge_kw} kW
+          Max {maxKw} kW
         </span>
       </div>
 

@@ -21,7 +21,7 @@ import { Plus, Zap, Route, MapPin, Gauge } from 'lucide-react';
 const UIShowcasePage = () => {
   const { showToast, openModal } = useUIStore();
 
-  const mockVehicle = { make: 'Tesla', model: 'Model 3 Long Range', year: 2023, battery_capacity_kwh: 82, vehicle_range_km: 576, connector_types: ['Tesla', 'CCS2'], max_fast_charge_kw: 250 };
+  const mockVehicle = { make: 'Tesla', model: 'Model 3 Long Range', year: 2023, effective_battery_capacity_kwh: 82, estimated_real_world_range_km: 576, connector_types: ['Tesla', 'CCS2'], max_dc_charge_kw: 250 };
   const mockTrip = { origin: 'San Francisco, CA', destination: 'Los Angeles, CA', total_distance_km: 615, status: 'ACTIVE', estimated_cost: 35.50, rrs_score: 98, charging_stops: [{}, {}] };
   const mockCharger = { name: 'Supercharger Kettleman City', operator: 'Tesla Network', max_power_kw: 250, connection_type: 'CCS2', distance_km: 12.5 };
   const mockPOI = { name: 'Yosemite Valley View', category: 'Scenic Detour', rating: '4.9', distance_m: 8500 };
