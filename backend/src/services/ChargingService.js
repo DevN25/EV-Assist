@@ -50,7 +50,7 @@ const ChargingService = {
       const normalizedStations = (liveStations || []).map(ChargingService.normalizeCharger);
       
       // 3. Delegate ranking and filtering to the Algorithm Layer
-      const recommendedStations = rankStations(normalizedStations, userPrefFastCharge);
+      const recommendedStations = rankStations(normalizedStations, { user_pref_fast_charge: userPrefFastCharge });
       
       return recommendedStations;
     } catch (error) {

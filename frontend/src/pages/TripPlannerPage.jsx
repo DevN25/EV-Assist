@@ -274,10 +274,17 @@ const TripPlannerPage = () => {
             const newActs = [...plannedActivities];
             newActs[selectingVenueForIndex].venue = venue;
             setPlannedActivities(newActs);
-            setSelectingVenueForIndex(-1);
-            if (selectedRouteOption) {
-               // Use updated acts explicitly!
-               finalizeTrip(selectedRouteOption, newActs);
+            
+            // Recursively prompt for the next unselected activity if any exist
+            const nextUnselected = newActs.findIndex(act => !act.venue);
+            
+            if (nextUnselected !== -1) {
+               setSelectingVenueForIndex(nextUnselected);
+            } else {
+               setSelectingVenueForIndex(-1);
+               if (selectedRouteOption) {
+                  finalizeTrip(selectedRouteOption, newActs);
+               }
             }
           }}
           onCancel={() => setSelectingVenueForIndex(-1)}

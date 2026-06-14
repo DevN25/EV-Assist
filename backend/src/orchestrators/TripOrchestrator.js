@@ -142,7 +142,8 @@ const TripOrchestrator = {
         let chargeMins = 0;
         let energyAddedKwh = 0;
         
-        if (act.type === 'CHARGING' || (act.type === 'MEAL' && act.venue?.charger)) {
+        // Always charge the car if it's parked at a venue with a charger!
+        if (act.type === 'CHARGING' || (act.venue && act.venue.charger)) {
            // We are at a charger for 'duration_minutes'
            const powerKw = act.venue.charger?.max_power_kw || 50;
            const currentSoc = currentState.soc;

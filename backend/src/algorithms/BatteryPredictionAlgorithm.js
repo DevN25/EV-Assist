@@ -1,39 +1,49 @@
 /**
- * SECTION A — Purpose: Accurately predict EV battery consumption across a specific route segment.
- * SECTION B — Inputs: distance_km, base_efficiency_wh_km, elevation_delta_m, temp_c, is_raining
+ * SECTION A — Purpose: Accurately predict EV battery consumption across a specific route segment using advanced physics.
+ * SECTION B — Inputs: distance_km, base_efficiency_wh_km, elevation_delta_m, temp_c, is_raining, avg_speed_kmh
  * SECTION C — Outputs: energy_consumed_kwh
  * SECTION D — Mathematical Formulation: 
- *   E = d * (base_eff * weather_mod) + (elevation_delta * 0.0025)
- * SECTION E — Internal Steps: 
- *   1. Calculate weather modifier based on temp_c and is_raining.
- *   2. Apply elevation physics (climbing consumes, descending regenerates).
- *   3. Convert Wh to kWh.
- * SECTION F — Edge Cases: Extreme descents cap regeneration to 15% to prevent impossible battery gains.
- * SECTION G — Computational Complexity: O(1)
+ *   Temp Penalty = 0.004 * (T - 22)^2
+ *   Aero Penalty = (Speed > 90) ? ((Speed - 90)^2 * 0.0003) : 0
+ *   Gravity = Climb ? (+2.5 Wh/m) : (-1.5 Wh/m) (Regen is not 100% efficient)
  */
 
 const { WEATHER_COEFFICIENTS } = require('../utils/constants');
 
-const predictConsumption = (distance_km, base_efficiency_wh_km, elevation_delta_m, temp_c, is_raining) => {
-  let multiplier = 1.0;
-  if (temp_c < WEATHER_COEFFICIENTS.COLD_THRESHOLD_C) multiplier += WEATHER_COEFFICIENTS.COLD_PENALTY_PCT;
-  else if (temp_c > WEATHER_COEFFICIENTS.HOT_THRESHOLD_C) multiplier += WEATHER_COEFFICIENTS.HOT_PENALTY_PCT;
-  if (is_raining) multiplier += WEATHER_COEFFICIENTS.RAIN_PENALTY_PCT;
+const predictConsumption = (distance_km, base_efficiency_wh_km, elevation_delta_m, temp_c, is_raining, avg_speed_kmh = 80) => {
+  // 1. Temperature Physics (Li-ion optimal at ~22C, parabolic efficiency drop-off)
+  const tempDiff = temp_c - 22;
+  const tempPenaltyPct = 0.004 * Math.pow(tempDiff, 2); 
   
-  const weather_adjusted_eff = base_efficiency_wh_km * multiplier;
-  let energy_wh = distance_km * weather_adjusted_eff;
+  // 2. Weather/Road Surface (Rain = water displacement resistance)
+  const rainPenaltyPct = is_raining ? 0.15 : 0;
   
-  // Elevation physics: ~2.5 Wh per meter of elevation gain/loss
-  const elevation_impact_wh = elevation_delta_m * 2.5;
-  energy_wh += elevation_impact_wh;
+  // 3. Aerodynamic Drag (Non-linear increase at highway speeds)
+  let speedPenaltyPct = 0;
+  if (avg_speed_kmh > 90) {
+    speedPenaltyPct = Math.pow(avg_speed_kmh - 90, 2) * 0.0003;
+  }
   
-  // Prevent infinite regeneration on steep slopes (cap at -15% of distance base)
-  const max_regen = (distance_km * base_efficiency_wh_km) * -0.15;
+  // Total modifier applied to the base Wh/km
+  const totalMultiplier = 1.0 + tempPenaltyPct + rainPenaltyPct + speedPenaltyPct;
+  let energy_wh = distance_km * (base_efficiency_wh_km * totalMultiplier);
+  
+  // 4. Gravity & Kinetic Recovery (Elevation)
+  // Lifting a 2000kg EV takes ~2.5 Wh per meter. 
+  // Regenerative braking is only ~60% efficient, so we only recover ~1.5 Wh per meter descending.
+  if (elevation_delta_m > 0) {
+    energy_wh += elevation_delta_m * 2.5; // Climb penalty
+  } else {
+    energy_wh += elevation_delta_m * 1.5; // Descent recovery (negative addition)
+  }
+  
+  // 5. Hard boundaries (Cannot recover more than 40% of the flat energy cost on a descent)
+  const max_regen = (distance_km * base_efficiency_wh_km) * -0.40;
   if (energy_wh < max_regen) {
     energy_wh = max_regen;
   }
   
-  return Math.max(0, energy_wh / 1000); // return kWh, floor at 0
+  return Math.max(0, energy_wh / 1000); // Return kWh, never negative absolute total
 };
 
 module.exports = { predictConsumption };

@@ -1,32 +1,51 @@
 /**
- * SECTION A — Purpose: Recommend optimal chargers from an array of available stations along a path.
- * SECTION B — Inputs: stations_array, user_pref_fast_charge
+ * SECTION A — Purpose: Recommend optimal chargers using advanced multi-variable scoring.
+ * SECTION B — Inputs: stations_array, options (current_soc_pct, user_pref_fast_charge)
  * SECTION C — Outputs: sorted_stations_array
  * SECTION D — Mathematical Formulation: 
- *   Score = base + (speed_bonus) - (status_penalty)
- * SECTION E — Internal Steps: 
- *   1. Evaluate offline/in-use penalties.
- *   2. Map each station to a heuristic score based on power rating.
- *   3. Sort array descending by score.
- * SECTION F — Edge Cases: Empty array returns empty. All stations offline returns empty.
- * SECTION G — Computational Complexity: O(N log N) due to sorting.
+ *   Score = Base + SpeedBonus + SOC_Alignment - DetourPenalty + NetworkTrust
  */
 
-const rankStations = (stations, user_pref_fast_charge = true) => {
+const rankStations = (stations, { current_soc_pct = 50, user_pref_fast_charge = true } = {}) => {
   if (!stations || stations.length === 0) return [];
   
   const scored = stations.map(station => {
     let score = 100;
     
-    // Penalize offline or in-use safely using normalized status
+    // 1. Operational Penalties (Hard constraints)
     const statusStr = (station.status || '').toLowerCase();
-    if (statusStr.includes('offline') || statusStr.includes('not operational')) score -= 100;
-    if (statusStr.includes('in-use') || statusStr.includes('in use') || statusStr === 'currently in use') score -= 30;
+    if (statusStr.includes('offline') || statusStr.includes('not operational')) score -= 1000;
+    if (statusStr.includes('in-use') || statusStr.includes('in use') || statusStr === 'currently in use') score -= 40;
     
-    // Reward fast chargers if preferred using normalized max_power_kw
+    // 2. Charging Curve Alignment (EVs charge fastest below 20% SOC)
+    if (current_soc_pct < 20) {
+      score += 30; // Ideal time to charge
+    } else if (current_soc_pct > 80) {
+      score -= 50; // Waste of time to fast charge above 80%
+    }
+    
+    // 3. Hardware / Speed Optimization
     const maxSpeed = station.max_power_kw || 0;
-    if (user_pref_fast_charge && maxSpeed > 50) score += 20;
-    else if (maxSpeed <= 22) score -= 20; // slow charger penalty for highway
+    if (user_pref_fast_charge) {
+      if (maxSpeed >= 150) score += 40; // Ultra-fast
+      else if (maxSpeed >= 50) score += 20; // Fast
+      else if (maxSpeed <= 22) score -= 30; // Slow highway penalty
+    }
+    
+    // 4. Detour Penalty (distance from optimal corridor)
+    // Assuming station.distance_km represents the detour distance off the highway
+    const detourKm = station.distance_km || 0;
+    if (detourKm > 0) {
+      score -= (detourKm * 5); // -5 points per km off route
+    }
+    
+    // 5. Network Trust / Reliability Bonus
+    const network = (station.operator || '').toLowerCase();
+    if (network.includes('tesla') || network.includes('electrify america') || network.includes('ionity')) {
+      score += 15;
+    } else if (!network || network === 'unknown') {
+      score -= 10;
+    }
     
     return { ...station, heuristic_score: score };
   });
