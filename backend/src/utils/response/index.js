@@ -1,5 +1,6 @@
 const successResponse = (res, data, statusCode = 200) => {
   return res.status(statusCode).json({
+    success: true,
     status: 'success',
     data
   });
@@ -7,6 +8,7 @@ const successResponse = (res, data, statusCode = 200) => {
 
 const errorResponse = (res, message, errorCode = 'INTERNAL_ERROR', statusCode = 500) => {
   return res.status(statusCode).json({
+    success: false,
     status: 'error',
     message,
     errorCode

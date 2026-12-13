@@ -2,7 +2,7 @@ import axios from 'axios';
 
 // Create a centralized Axios instance pointing to our backend API
 const apiClient = axios.create({
-  baseURL: 'http://localhost:5000/api/v1',
+  baseURL: import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000/api/v1',
   headers: {
     'Content-Type': 'application/json'
   }
@@ -36,7 +36,14 @@ apiClient.interceptors.response.use(
     }
     
     // Normalize errors so services don't have to parse Axios error objects deeply
-    const normalizedError = error.response?.data || { message: error.message || 'An unexpected error occurred' };
+    let message = error.response?.data?.message || error.message || 'An unexpected error occurred';
+    if (error.response?.data?.errors && Array.isArray(error.response.data.errors) && error.response.data.errors.length > 0) {
+      message = error.response.data.errors.map(e => e.message).join(', ');
+    }
+    const normalizedError = {
+      ...(error.response?.data || {}),
+      message
+    };
     return Promise.reject(normalizedError);
   }
 );

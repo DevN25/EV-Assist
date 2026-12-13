@@ -1,8 +1,8 @@
 import Card from '../common/Card';
 import Button from '../common/Button';
-import { Battery, Zap, ChevronRight, Settings2, Car } from 'lucide-react';
+import { Battery, Zap, ChevronRight, Settings2, Car, Navigation } from 'lucide-react';
 
-const VehicleCard = ({ vehicle, onSelect, onDelete }) => {
+const VehicleCard = ({ vehicle, onSelect, onDelete, onPlanTrip }) => {
   const rangeKm = vehicle.estimated_real_world_range_km || vehicle.vehicle_range_km || 0;
   const batteryKwh = vehicle.effective_battery_capacity_kwh || vehicle.battery_capacity_kwh || '?';
   const maxKw = vehicle.max_dc_charge_kw || vehicle.max_fast_charge_kw || '?';
@@ -55,14 +55,19 @@ const VehicleCard = ({ vehicle, onSelect, onDelete }) => {
           <span className="w-1.5 h-1.5 rounded-full bg-green-400 mr-2 animate-pulse shadow-[0_0_8px_rgba(74,222,128,0.6)]"></span>
           Connected
         </span>
-        <div className="flex space-x-3 items-center opacity-0 group-hover:opacity-100 transition-all duration-[250ms] transform translate-y-1 group-hover:translate-y-0">
+        <div className="flex space-x-2 items-center opacity-0 group-hover:opacity-100 transition-all duration-[250ms] transform translate-y-1 group-hover:translate-y-0">
+          {onPlanTrip && (
+            <Button onClick={(e) => { e.stopPropagation(); onPlanTrip(vehicle); }} className="text-xs py-1.5 px-3 flex items-center shadow-[0_0_12px_rgba(59,130,246,0.3)]">
+              <Navigation size={13} className="mr-1" /> Plan Trip
+            </Button>
+          )}
           {onDelete && (
-            <Button variant="danger" onClick={(e) => { e.stopPropagation(); onDelete(vehicle._id); }} className="text-[10px] px-3 py-1.5 bg-red-900/50 hover:bg-red-800 border-red-800/50 transition-colors">
+            <Button variant="danger" onClick={(e) => { e.stopPropagation(); onDelete(vehicle._id); }} className="text-[10px] px-2.5 py-1.5 bg-red-900/50 hover:bg-red-800 border-red-800/50 transition-colors">
               Delete
             </Button>
           )}
-          <Button variant="secondary" onClick={() => onSelect?.(vehicle)} className="text-xs py-1.5 px-4 flex items-center shadow-[0_0_15px_rgba(59,130,246,0.3)]">
-            Configure <ChevronRight size={14} className="ml-1" />
+          <Button variant="secondary" onClick={() => onSelect?.(vehicle)} className="text-xs py-1.5 px-3 flex items-center">
+            Set Primary
           </Button>
         </div>
       </div>

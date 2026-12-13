@@ -31,8 +31,10 @@ const DashboardPage = () => {
     const fetchAnalytics = async () => {
       try {
         const res = await tripService.getAnalytics();
-        if (res.success) {
+        if (res?.success || res?.status === 'success') {
           setAnalytics(res.data);
+        } else if (res?.total_distance_km !== undefined) {
+          setAnalytics(res);
         }
       } catch (error) {
         console.error('Failed to fetch analytics:', error);

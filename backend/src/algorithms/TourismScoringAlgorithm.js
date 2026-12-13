@@ -14,7 +14,7 @@ const scoreTourismPOIs = (pois, dwell_time_mins, pref_cost_level, req_family_fri
   
   const scored = validPOIs.map(p => {
     let score = (p.rating || 3.0) * 20; // max 100
-    const cat = (p.category || '').toLowerCase();
+    const cat = (Array.isArray(p.category) ? p.category.join(' ') : String(p.category || '')).toLowerCase();
     
     // 1. Time-of-Day Context
     // Boost restaurants during lunch (11-14) and dinner (17-20)

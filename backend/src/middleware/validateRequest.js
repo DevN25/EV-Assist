@@ -16,7 +16,7 @@ const validateRequest = (schema) => async (req, res, next) => {
       }));
       return res.status(400).json({
         status: 'error',
-        message: 'Request Validation Failed',
+        message: formattedErrors.length > 0 ? formattedErrors[0].message : 'Request Validation Failed',
         errors: formattedErrors
       });
     }

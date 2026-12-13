@@ -3,7 +3,7 @@ import { tripService } from '../services/tripService';
 import SectionHeader from '../components/common/SectionHeader';
 import TripCard from '../components/cards/TripCard';
 import EmptyState from '../components/feedback/EmptyState';
-import { Bookmark, History, Target, Zap, Clock } from 'lucide-react';
+import { Bookmark, History, Target, Zap, Clock, BookmarkCheck } from 'lucide-react';
 import Button from '../components/common/Button';
 import { useNavigate } from 'react-router-dom';
 
@@ -24,9 +24,17 @@ const SavedRoutesPage = () => {
           tripService.getFrequentTrips()
         ]);
 
-        if (savedRes.success) setSavedTrips(savedRes.data);
-        if (recentRes.success) setRecentTrips(recentRes.data);
-        if (freqRes.success) setFrequentTrips(freqRes.data);
+        const extractData = (res) => {
+          if (!res) return [];
+          if (Array.isArray(res)) return res;
+          if (Array.isArray(res.data)) return res.data;
+          if (res.data && Array.isArray(res.data.data)) return res.data.data;
+          return [];
+        };
+
+        setSavedTrips(extractData(savedRes));
+        setRecentTrips(extractData(recentRes));
+        setFrequentTrips(extractData(freqRes));
       } catch (error) {
         console.error('Failed to fetch routes data', error);
       } finally {
@@ -92,6 +100,22 @@ const SavedRoutesPage = () => {
                         {trip.saved_name}
                       </div>
                     )}
+                    <button
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          await tripService.toggleSaveTrip(trip._id, { is_saved: false });
+                          setSavedTrips(prev => prev.filter(t => t._id !== trip._id));
+                        } catch (err) {
+                          console.error('Failed to unsave trip:', err);
+                        }
+                      }}
+                      className="absolute -top-3 right-4 z-20 bg-black/80 hover:bg-red-500/20 text-gray-400 hover:text-red-400 border border-gray-700 hover:border-red-500/40 text-[9px] font-bold uppercase tracking-wider px-2.5 py-1 rounded-full shadow-md transition-all flex items-center gap-1 cursor-pointer"
+                      title="Remove from saved routes"
+                    >
+                      <BookmarkCheck size={11} />
+                      <span>Saved</span>
+                    </button>
                     <TripCard trip={trip} />
                   </div>
                 ))}

@@ -35,7 +35,7 @@ const TripPlannerPage = () => {
   const [isFindingRoutes, setIsFindingRoutes] = useState(false);
   const [showResultsModal, setShowResultsModal] = useState(false);
   // Advanced State
-  const [reserveSoc, setReserveSoc] = useState(15);
+  const [reserveSoc, setReserveSoc] = useState(10);
   const [minChargerPowerKw, setMinChargerPowerKw] = useState(0);
   const [preferredNetwork, setPreferredNetwork] = useState('any');
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -248,10 +248,51 @@ const TripPlannerPage = () => {
                </p>
                <div className="flex gap-4">
                   <Button 
-                     className="flex-1 bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/30"
+                     className="flex-1 bg-red-500/10 text-red-400 hover:bg-red-500/20 border border-red-500/30 font-bold"
                      onClick={() => {
-                        addActivity(shortfallPrompt.reason === 'NIGHT_DRIVE_WARNING' ? 'HOTEL' : 'MEAL', shortfallPrompt.time);
+                        // Parse time safely to 24h format HH:mm
+                        let targetTime24h = shortfallPrompt.time_24h;
+                        if (!targetTime24h && shortfallPrompt.time) {
+                           const m = String(shortfallPrompt.time).trim().match(/^(\d{1,2}):(\d{2})(?:\s*([ap]m))?$/i);
+                           if (m) {
+                              let h = parseInt(m[1], 10);
+                              const min = parseInt(m[2], 10);
+                              const mer = m[3]?.toLowerCase();
+                              if (mer === 'pm' && h < 12) h += 12;
+                              if (mer === 'am' && h === 12) h = 0;
+                              targetTime24h = `${String(h).padStart(2, '0')}:${String(min).padStart(2, '0')}`;
+                           }
+                        }
+                        if (!targetTime24h) targetTime24h = '09:00';
+
+                        // For battery shortfall, place stop 15 minutes before running out of power
+                        if (shortfallPrompt.reason === 'BATTERY_LOW') {
+                           const [h, m] = targetTime24h.split(':').map(Number);
+                           let totalM = h * 60 + m - 15;
+                           if (totalM < 0) totalM += 24 * 60;
+                           targetTime24h = `${String(Math.floor(totalM / 60)).padStart(2, '0')}:${String(totalM % 60).padStart(2, '0')}`;
+                        }
+
+                        const newIndex = plannedActivities.length;
+                        const newActivity = {
+                           type: shortfallPrompt.reason === 'NIGHT_DRIVE_WARNING' ? 'HOTEL' : 'MEAL',
+                           duration_minutes: 60,
+                           target_time: targetTime24h
+                        };
+
+                        const updatedActivities = [...plannedActivities, newActivity];
+                        setPlannedActivities(updatedActivities);
                         setShortfallPrompt(null);
+
+                        // If a route option is currently selected, trigger the venue selection modal right away
+                        if (selectedRouteOption) {
+                           setRoutePolyline(selectedRouteOption.evPlan.route.overview_polyline.points);
+                           setRouteDistKm(selectedRouteOption.evPlan.total_distance_km);
+                           setRouteDurMins(selectedRouteOption.evPlan.route.legs[0].duration.value / 60);
+                           setSelectingVenueForIndex(newIndex);
+                        } else {
+                           showToast(`Charging stop added at ${targetTime24h}! Click Find Intelligent Routes to plan with this stop.`, 'info');
+                        }
                      }}
                   >
                     Add Stop Here
@@ -472,7 +513,22 @@ const TripPlannerPage = () => {
                                  )}
                                </div>
                           ) : (
-                             <div className="text-sm font-bold text-gray-500 italic">No Venue Selected</div>
+                             <Button 
+                               type="button" 
+                               variant="outline" 
+                               size="sm" 
+                               className="border-primary/40 text-primary hover:bg-primary/10 text-xs py-1 h-auto"
+                               onClick={() => {
+                                 if (selectedRouteOption) {
+                                    setRoutePolyline(selectedRouteOption.evPlan.route.overview_polyline.points);
+                                    setRouteDistKm(selectedRouteOption.evPlan.total_distance_km);
+                                    setRouteDurMins(selectedRouteOption.evPlan.route.legs[0].duration.value / 60);
+                                 }
+                                 setSelectingVenueForIndex(index);
+                               }}
+                             >
+                               <Zap size={12} className="mr-1" /> Select Charger
+                             </Button>
                           )}
                         </div>
                       </div>

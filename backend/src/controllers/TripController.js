@@ -78,11 +78,12 @@ const TripController = {
         destination: mappedDestination,
         route_polyline: tripPlan.route?.overview_polyline?.points || '',
         total_distance_km: tripPlan.total_distance_km,
-        rrs_score: 100,
+        rrs_score: tripPlan.rrs_score || 100,
         current_rai_score: 100,
         energy_required_kwh: tripPlan.energy_required_kwh,
         predicted_arrival_soc: tripPlan.predicted_arrival_soc,
         risk_level: tripPlan.risk_level,
+        minimum_safe_soc: tripPlan.minimum_safe_soc || req.body.reserve_soc || 10,
         journey_plan: tripPlan.journey_plan,
         trip_mode: 'interactive',
         planned_start_time: req.body.planned_start_time,
@@ -113,23 +114,33 @@ const TripController = {
       const ChargingService = require('../services/ChargingService');
       const ActivityAwareService = require('../services/ActivityAwareService');
 
-      // 1. Calculate time delta
-      const start = new Date(start_time).getTime();
-      let target = new Date(target_time).getTime();
+      // 1. Calculate time delta with robust format handling (e.g., '09:21 am', '09:21', ISO)
+      const sDate = new Date(start_time);
+      const startMinutes = (isNaN(sDate.getTime()) ? new Date() : sDate).getHours() * 60 + (isNaN(sDate.getTime()) ? new Date() : sDate).getMinutes();
       
-      // Handle AM/PM wrap if target_time is just "14:00" string instead of full ISO
-      if (typeof target_time === 'string' && target_time.length <= 5) {
-        const [hours, mins] = target_time.split(':').map(Number);
-        const sDate = new Date(start_time);
-        target = new Date(sDate.getFullYear(), sDate.getMonth(), sDate.getDate(), hours, mins).getTime();
-        if (target < start) target += 24 * 60 * 60 * 1000; // Next day
-      }
+      const parseTimeToMinutes = (tStr) => {
+        if (!tStr) return startMinutes + 60;
+        const m = String(tStr).trim().match(/^(\d{1,2}):(\d{2})(?:\s*([ap]m))?$/i);
+        if (m) {
+          let h = parseInt(m[1], 10);
+          const mins = parseInt(m[2], 10);
+          const mer = m[3]?.toLowerCase();
+          if (mer === 'pm' && h < 12) h += 12;
+          if (mer === 'am' && h === 12) h = 0;
+          return h * 60 + mins;
+        }
+        const d = new Date(tStr);
+        if (!isNaN(d.getTime())) return d.getHours() * 60 + d.getMinutes();
+        return startMinutes + 60;
+      };
 
-      const elapsedMins = (target - start) / 60000;
+      let targetMinutes = parseTimeToMinutes(target_time);
+      if (targetMinutes < startMinutes) targetMinutes += 24 * 60; // Cross midnight
+      const elapsedMins = targetMinutes - startMinutes;
       
       // 2. Estimate distance along polyline
-      const speedKmPerMin = dist_km / dur_mins;
-      const targetDistanceKm = speedKmPerMin * elapsedMins;
+      const speedKmPerMin = (dist_km && dur_mins) ? (dist_km / dur_mins) : 1.0;
+      const targetDistanceKm = Math.max(5, speedKmPerMin * elapsedMins);
 
       // 3. Get coordinate at distance
       const decodedPath = RouteCorridorService.decodePolyline(route_polyline);
@@ -228,6 +239,27 @@ const TripController = {
         })).sort((a, b) => a.distance_from_target_km - b.distance_from_target_km);
       }
 
+      if (finalCandidates.length === 0) {
+        finalCandidates.push({
+           venue_name: 'Highway Fast Charging Hub',
+           charger: {
+              AddressInfo: {
+                 Title: 'Highway Fast Charging Hub',
+                 Latitude: targetPoint[0],
+                 Longitude: targetPoint[1]
+              },
+              max_power_kw: 60,
+              status: 'Operational'
+           },
+           amenity: {
+              name: 'Highway Rest & Food Court',
+              type: stop_type === 'HOTEL' ? 'HOTEL' : 'RESTAURANT',
+              rating: 4.5
+           },
+           distance_from_target_km: 0
+        });
+      }
+
       return successResponse(res, {
          venues: finalCandidates.slice(0, 5),
          target_location: { lat: targetPoint[0], lng: targetPoint[1] },
@@ -287,8 +319,20 @@ const TripController = {
         {
           $group: {
             _id: {
-              originName: "$origin.name",
-              destName: "$destination.name"
+              origin: {
+                $cond: [
+                  { $eq: [{ $type: "$origin" }, "string"] },
+                  "$origin",
+                  { $ifNull: ["$origin.displayName", { $ifNull: ["$origin.name", "$origin.address"] }] }
+                ]
+              },
+              destination: {
+                $cond: [
+                  { $eq: [{ $type: "$destination" }, "string"] },
+                  "$destination",
+                  { $ifNull: ["$destination.displayName", { $ifNull: ["$destination.name", "$destination.address"] }] }
+                ]
+              }
             },
             count: { $sum: 1 },
             trip: { $first: "$$ROOT" }

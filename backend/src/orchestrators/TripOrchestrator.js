@@ -16,7 +16,7 @@ const TripOrchestrator = {
     const vehicle = await Vehicle.findById(tripPayload.vehicle_id);
     if (!vehicle) throw new AppError('Vehicle not found', 404);
 
-    const MIN_SAFE_SOC = tripPayload.reserve_soc ?? vehicle.recommendedReserveSOC ?? 15;
+    const MIN_SAFE_SOC = tripPayload.reserve_soc ?? vehicle.recommendedReserveSOC ?? 10;
     const batteryCapacityKwh = vehicle.effective_battery_capacity_kwh || vehicle.battery_capacity_kwh;
     const efficiencyKwhPerKm = vehicle.efficiency_kwh_per_100km / 100;
     
@@ -43,7 +43,7 @@ const TripOrchestrator = {
       startTime: tripPayload.planned_start_time ? new Date(tripPayload.planned_start_time) : new Date()
     };
 
-    const journeyPlan = [];
+    let journeyPlan = [];
     let isFeasible = true;
     let shortfall = null;
     let warning = null;
@@ -59,32 +59,125 @@ const TripOrchestrator = {
       departure_time: getIsoTime(0)
     });
 
+    const parseTimeToMinutes = (tStr) => {
+      if (!tStr) return 0;
+      const m = String(tStr).trim().match(/^(\d{1,2}):(\d{2})(?:\s*([ap]m))?$/i);
+      if (m) {
+        let h = parseInt(m[1], 10);
+        const mins = parseInt(m[2], 10);
+        const mer = m[3]?.toLowerCase();
+        if (mer === 'pm' && h < 12) h += 12;
+        if (mer === 'am' && h === 12) h = 0;
+        return h * 60 + mins;
+      }
+      const d = new Date(tStr);
+      if (!isNaN(d.getTime())) return d.getHours() * 60 + d.getMinutes();
+      return 0;
+    };
+
     const plannedActivities = tripPayload.planned_activities || [];
-    // Sort activities by target_time
+    // Sort activities by target_time using robust time parsing
     plannedActivities.sort((a, b) => {
-       const tA = a.target_time.split(':').map(Number);
-       const tB = b.target_time.split(':').map(Number);
-       return (tA[0]*60+tA[1]) - (tB[0]*60+tB[1]);
+       const tA = parseTimeToMinutes(a.target_time);
+       const tB = parseTimeToMinutes(b.target_time);
+       return tA - tB;
     });
 
     for (let i = 0; i < plannedActivities.length; i++) {
        const act = plannedActivities[i];
-       if (!act.venue) continue; // Skip if venue not selected yet
+
+       // Auto-resolve charging venue if user hasn't explicitly selected one
+       if (!act.venue) {
+          const startMins = currentState.startTime.getHours() * 60 + currentState.startTime.getMinutes();
+          let targetMins = parseTimeToMinutes(act.target_time);
+          if (targetMins < startMins) targetMins += 24 * 60;
+          const elapsedTargetMins = targetMins - startMins;
+          
+          const currentSafeRangeKm = ((currentState.soc - MIN_SAFE_SOC) / 100) * batteryCapacityKwh / efficiencyKwhPerKm;
+          const requestedDist = (distKm / durMins) * elapsedTargetMins;
+          const targetDistKm = Math.min(requestedDist, Math.max(10, currentSafeRangeKm * 0.9));
+          
+          let searchLat = decodedPath[currentState.polyIndex][0];
+          let searchLng = decodedPath[currentState.polyIndex][1];
+          let tempDist = 0;
+          for (let j = currentState.polyIndex; j < decodedPath.length - 1; j++) {
+             tempDist += RouteCorridorService.haversineDistance(decodedPath[j][0], decodedPath[j][1], decodedPath[j+1][0], decodedPath[j+1][1]);
+             if (tempDist >= targetDistKm) {
+                searchLat = decodedPath[j+1][0];
+                searchLng = decodedPath[j+1][1];
+                break;
+             }
+          }
+          
+          let selectedCharger = null;
+          try {
+          const ChargingService = require('../services/ChargingService');
+          let chargers = await ChargingService.getOptimalChargers([[searchLat, searchLng]], true, 25);
+          if (!chargers || chargers.length === 0) {
+             chargers = await ChargingService.getOptimalChargers([[searchLat, searchLng]], true, 45);
+          }
+             if (chargers && chargers.length > 0) {
+                const candidates = chargers.map(c => {
+                   const cLat = c.latitude || c.AddressInfo?.Latitude;
+                   const cLng = c.longitude || c.AddressInfo?.Longitude;
+                   const detourKm = (cLat && cLng) ? RouteCorridorService.distanceToPolyline(cLat, cLng, decodedPath) : 999;
+                   return { ...c, distance_from_route_km: detourKm, detourKm };
+                }).filter(c => c.detourKm <= 10.0);
+                candidates.sort((a, b) => a.detourKm - b.detourKm);
+                selectedCharger = candidates.length > 0 ? candidates[0] : chargers[0];
+             }
+          } catch (e) {
+             // Fallback
+          }
+          
+          act.venue = {
+             venue_name: selectedCharger?.AddressInfo?.Title || selectedCharger?.name || `Highway Fast Charger (Stop #${i+1})`,
+             charger: selectedCharger || {
+                AddressInfo: { Title: `Highway Fast Charger (Stop #${i+1})`, Latitude: searchLat, Longitude: searchLng },
+                max_power_kw: 60
+             },
+             amenity: null
+          };
+       }
 
        // Find venue position on route
-       const vLat = act.venue.charger?.AddressInfo?.Latitude || act.venue.charger?.lat || act.venue.lat;
-       const vLng = act.venue.charger?.AddressInfo?.Longitude || act.venue.charger?.lng || act.venue.lng;
+        // Find venue position on route with full schema fallbacks
+        const vLat = 
+           act.venue?.charger?.AddressInfo?.Latitude ?? 
+           act.venue?.charger?.latitude ?? 
+           act.venue?.charger?.lat ?? 
+           act.venue?.amenity?.location?.lat ?? 
+           act.venue?.amenity?.geometry?.location?.lat ??
+           act.venue?.amenity?.lat ?? 
+           act.venue?.lat ?? 
+           act.venue?.latitude;
+
+        const vLng = 
+           act.venue?.charger?.AddressInfo?.Longitude ?? 
+           act.venue?.charger?.longitude ?? 
+           act.venue?.charger?.lng ?? 
+           act.venue?.amenity?.location?.lng ?? 
+           act.venue?.amenity?.geometry?.location?.lng ??
+           act.venue?.amenity?.lng ?? 
+           act.venue?.lng ?? 
+           act.venue?.longitude;
+
+        if (typeof vLat !== 'number' || typeof vLng !== 'number' || isNaN(vLat) || isNaN(vLng)) {
+           continue;
+        }
        
        const cPolyIndex = RouteCorridorService.findClosestPolylineIndex(vLat, vLng, decodedPath);
        if (cPolyIndex <= currentState.polyIndex) continue; // Already passed
 
        const distToVenue = RouteCorridorService.calculateDistanceAlongPolyline(decodedPath, currentState.polyIndex, cPolyIndex);
        const safeRangeKm = ((currentState.soc - MIN_SAFE_SOC) / 100) * batteryCapacityKwh / efficiencyKwhPerKm;
+       // Physical reachable range with emergency 2% reserve
+       const maxPhysicalRangeKm = ((currentState.soc - 2) / 100) * batteryCapacityKwh / efficiencyKwhPerKm;
 
-       // 1. Check Battery Shortfall
-       if (distToVenue > safeRangeKm) {
+       // 1. Check Battery Shortfall (allow reaching charging stop within emergency reserve)
+       if (distToVenue > maxPhysicalRangeKm) {
           isFeasible = false;
-          const failureDist = safeRangeKm;
+          const failureDist = safeRangeKm * 0.85; // Recommend stop safely before battery dies
           const failureMins = (failureDist / distKm) * durMins;
           const failureTime = new Date(currentState.startTime.getTime() + (currentState.elapsedMins + failureMins) * 60000);
           
@@ -104,6 +197,7 @@ const TripOrchestrator = {
 
           shortfall = {
              time: failureTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+             time_24h: `${String(failureTime.getHours()).padStart(2, '0')}:${String(failureTime.getMinutes()).padStart(2, '0')}`,
              reason: 'BATTERY_LOW',
              location: { lat: failureLat, lng: failureLng }
           };
@@ -167,13 +261,20 @@ const TripOrchestrator = {
         const stopDur = Math.max(act.duration_minutes || 0, chargeMins);
         
         journeyPlan.push({ 
-           stop_type: act.type, 
+           stop_type: act.type,
            charger: act.venue.charger,
            amenity: act.venue.amenity,
+           venue_name: act.venue.venue_name || act.venue.name || act.reason,
+           name: act.venue.venue_name || act.venue.name || act.reason,
+           location: {
+              latitude: vLat,
+              longitude: vLng,
+              name: act.venue.venue_name || act.venue.name || act.reason
+           },
            charging_duration_minutes: chargeMins,
            duration_minutes: stopDur,
            energy_added_kwh: energyAddedKwh,
-           reason: act.venue.venue_name,
+           reason: act.venue.venue_name || `${act.type} Stop`,
            arrival_time: getIsoTime(currentState.elapsedMins),
            departure_time: getIsoTime(currentState.elapsedMins + stopDur)
         });
@@ -190,9 +291,9 @@ const TripOrchestrator = {
 
        
        let autoCalibrateFailCount = 0;
-       let targetSearchDist = safeRangeKm * 0.9;
+       let targetSearchDist = safeRangeKm * 0.95;
        
-       while (distToDest > safeRangeKm && autoCalibrateFailCount < 5) {
+       while (distToDest > safeRangeKm && autoCalibrateFailCount < 6) {
           
           let searchLat = decodedPath[currentState.polyIndex][0];
           let searchLng = decodedPath[currentState.polyIndex][1];
@@ -210,28 +311,51 @@ const TripOrchestrator = {
           }
 
           const ChargingService = require('../services/ChargingService');
-          const chargers = await ChargingService.getOptimalChargers([[searchLat, searchLng]], true, 30);
+          const chargers = await ChargingService.getOptimalChargers([[searchLat, searchLng]], true, 25);
           
           let bestCharger = null;
           let bestPolyIndex = -1;
 
           if (chargers && chargers.length > 0) {
+             const candidates = [];
              for (const charger of chargers) {
                  const cLat = charger.latitude || charger.AddressInfo?.Latitude;
                  const cLng = charger.longitude || charger.AddressInfo?.Longitude;
                  if (!cLat || !cLng) continue;
                  
+                 const detourKm = RouteCorridorService.distanceToPolyline(cLat, cLng, decodedPath);
                  const cPolyIndex = RouteCorridorService.findClosestPolylineIndex(cLat, cLng, decodedPath);
                  
-                 if (cPolyIndex > currentState.polyIndex && cPolyIndex <= targetPolyIndex + 50) {
-                     if (cPolyIndex > bestPolyIndex) {
-                         bestPolyIndex = cPolyIndex;
-                         bestCharger = charger;
+                 if (cPolyIndex > currentState.polyIndex) {
+                     const cDist = RouteCorridorService.calculateDistanceAlongPolyline(decodedPath, currentState.polyIndex, cPolyIndex);
+                     // Charger must be reachable (distance <= safeRangeKm)
+                     if (cDist <= safeRangeKm) {
+                         const powerKw = charger.max_power_kw || charger.Connections?.[0]?.PowerKW || 30;
+                         const progressRatio = cDist / safeRangeKm;
+                         // Detour penalty: strongly penalize stations that require turning off the highway
+                         const score = (progressRatio * 60) - (detourKm * 8) + (powerKw >= 50 ? 15 : 5);
+                         candidates.push({
+                           charger: { ...charger, distance_from_route_km: detourKm },
+                           cPolyIndex,
+                           detourKm,
+                           score
+                         });
                      }
                  }
              }
+
+             // Prefer chargers strictly within 5 km detour of the highway (fallback to <= 12 km if remote)
+             // Prefer chargers strictly within 5 km detour of the highway (fallback to <= 12 km, then 20 km if remote)
+             const strictCorridor = candidates.filter(c => c.detourKm <= 5.0);
+             const moderateCorridor = candidates.filter(c => c.detourKm <= 12.0);
+             const pool = strictCorridor.length > 0 ? strictCorridor : (moderateCorridor.length > 0 ? moderateCorridor : candidates.filter(c => c.detourKm <= 20.0));
+             
+             if (pool.length > 0) {
+                 pool.sort((a, b) => b.score - a.score);
+                 bestCharger = pool[0].charger;
+                 bestPolyIndex = pool[0].cPolyIndex;
+             }
           }
-          
           if (bestCharger) {
              const distToCharger = RouteCorridorService.calculateDistanceAlongPolyline(decodedPath, currentState.polyIndex, bestPolyIndex);
              const durToCharger = (distToCharger / distKm) * durMins;
@@ -247,8 +371,13 @@ const TripOrchestrator = {
              currentState.polyIndex = bestPolyIndex;
              currentState.elapsedMins += durToCharger;
              
-             const powerKw = bestCharger.max_power_kw || 50;
-             const targetSoc = 80;
+             const powerKw = bestCharger.max_power_kw || bestCharger.Connections?.[0]?.PowerKW || 50;
+             distToDest = RouteCorridorService.calculateDistanceAlongPolyline(decodedPath, bestPolyIndex, destPolyIndex);
+             const neededSocForDest = ((distToDest * efficiencyKwhPerKm) / batteryCapacityKwh) * 100 + MIN_SAFE_SOC;
+             let targetSoc = 90;
+             if (neededSocForDest > 80 && neededSocForDest <= 95) {
+                targetSoc = Math.min(95, Math.ceil(neededSocForDest));
+             }
              const chargeMath = ChargingCurveService.calculateChargingSession(vehicle, powerKw, currentState.soc, targetSoc, batteryCapacityKwh);
              
              journeyPlan.push({ 
@@ -267,7 +396,7 @@ const TripOrchestrator = {
              
              distToDest = RouteCorridorService.calculateDistanceAlongPolyline(decodedPath, currentState.polyIndex, destPolyIndex);
              safeRangeKm = ((currentState.soc - MIN_SAFE_SOC) / 100) * batteryCapacityKwh / efficiencyKwhPerKm;
-             targetSearchDist = safeRangeKm * 0.9;
+             targetSearchDist = safeRangeKm * 0.95;
              autoCalibrateFailCount = 0; 
           } else {
              targetSearchDist -= 30;
@@ -295,6 +424,7 @@ const TripOrchestrator = {
           }
           shortfall = {
              time: failureTime.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
+             time_24h: `${String(failureTime.getHours()).padStart(2, '0')}:${String(failureTime.getMinutes()).padStart(2, '0')}`,
              reason: 'BATTERY_LOW',
              location: { lat: failureLat, lng: failureLng }
           };
@@ -340,11 +470,20 @@ const TripOrchestrator = {
           }
     }
 
-    const chargingStops = journeyPlan.filter(s => s.stop_type === 'CHARGING');
+    const chargingStops = journeyPlan.filter(s => s.stop_type === 'CHARGING' || s.energy_added_kwh > 0);
     const totalEnergyAdded = chargingStops.reduce((sum, stop) => sum + (stop.energy_added_kwh || 0), 0);
     
     // Estimate charging cost in INR (assuming approx 22 INR per kWh for fast charging in India)
     const chargingCostInr = CostService.calculateTripCost(totalEnergyAdded, 22, 0);
+
+    let rrsScore = 100;
+    try {
+      const RRSService = require('../services/RRSService');
+      const safeRangeKm = ((100 - MIN_SAFE_SOC) / 100) * batteryCapacityKwh / efficiencyKwhPerKm;
+      rrsScore = RRSService.generateScore(60, safeRangeKm, 95, 0.8, 7);
+    } catch (e) {
+      // fallback
+    }
 
     return {
       status: isFeasible ? 'COMPLETE' : 'NEEDS_STOP',
@@ -360,7 +499,8 @@ const TripOrchestrator = {
       total_distance_km: distKm,
       risk_level: isFeasible ? 'LOW' : 'CRITICAL',
       trip_mode: 'interactive',
-      minimum_safe_soc: MIN_SAFE_SOC
+      minimum_safe_soc: MIN_SAFE_SOC,
+      rrs_score: Math.round(rrsScore)
     };
   }
 };

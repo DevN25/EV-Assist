@@ -23,21 +23,21 @@ const ActivityAwareService = {
           let expectedDuration = 15;
           const category = a.category || [];
           
-          if (category.includes('tourist') || category.includes('attraction') || category.includes('museum') || category.includes('store') || category.includes('art_gallery')) {
-            type = 'TOURIST_ATTRACTION';
-            expectedDuration = 120;
-          } else if (category.includes('mall') || category.includes('shopping')) {
-            type = 'MALL';
-            expectedDuration = 90;
+          if (category.includes('restaurant') || category.includes('food')) {
+            type = 'RESTAURANT';
+            expectedDuration = 45;
+          } else if (category.includes('cafe') || category.includes('coffee') || category.includes('bakery')) {
+            type = 'CAFE';
+            expectedDuration = 15;
           } else if (category.includes('hotel') || category.includes('lodging')) {
             type = 'HOTEL';
             expectedDuration = 480; // Overnight
-          } else if (category.includes('restaurant') || category.includes('food')) {
-            type = 'RESTAURANT';
-            expectedDuration = 45;
-          } else if (category.includes('cafe') || category.includes('coffee')) {
-            type = 'CAFE';
-            expectedDuration = 15;
+          } else if (category.includes('mall') || category.includes('shopping')) {
+            type = 'MALL';
+            expectedDuration = 90;
+          } else if (category.includes('tourist') || category.includes('attraction') || category.includes('museum') || category.includes('store') || category.includes('art_gallery')) {
+            type = 'TOURIST_ATTRACTION';
+            expectedDuration = 120;
           }
           
           return {

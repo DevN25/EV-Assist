@@ -22,7 +22,9 @@ const Toast = ({ id, message, type, duration }) => {
     <div className={`pointer-events-auto w-full max-w-sm overflow-hidden rounded-lg shadow-lg ring-1 ring-black ring-opacity-5 mb-4 backdrop-blur-md border ${typeStyles[type] || typeStyles.info}`}>
       <div className="p-4 flex items-center justify-between">
         <div className="flex-1">
-          <p className="text-sm font-medium">{message}</p>
+          <p className="text-sm font-medium">
+            {typeof message === 'object' ? message?.message || JSON.stringify(message) : message}
+          </p>
         </div>
         <button onClick={() => clearToast(id)} className="ml-4 text-white hover:text-gray-200 font-bold">
           ✕

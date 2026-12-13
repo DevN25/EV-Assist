@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useVehicleStore } from '../stores/useVehicleStore';
 import { useUIStore } from '../stores/useUIStore';
 
@@ -10,9 +11,10 @@ import Input from '../components/forms/Input';
 import Select from '../components/forms/Select';
 import SearchableSelect from '../components/forms/SearchableSelect';
 
-import { Plus, Car } from 'lucide-react';
+import { Plus, Car, Navigation } from 'lucide-react';
 
 const VehiclePage = () => {
+  const navigate = useNavigate();
   const { vehicles, metadata, activeVehicleId, loadVehicles, loadMetadata, setDefaultVehicle, addVehicle, deleteVehicle, isLoading } = useVehicleStore();
   const { showToast } = useUIStore();
   
@@ -74,8 +76,18 @@ const VehiclePage = () => {
             Manage your registered electric vehicles and charging specifications.
           </p>
         </div>
-        <div className="mt-4 md:mt-0">
-          <Button onClick={() => setIsAdding(true)} className="text-xs py-2 px-4 shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_25px_rgba(59,130,246,0.5)]">
+        <div className="mt-4 md:mt-0 flex items-center space-x-3">
+          <Button 
+            onClick={() => navigate('/trips/plan')} 
+            className="text-xs py-2 px-4 shadow-[0_0_15px_rgba(59,130,246,0.3)] hover:shadow-[0_0_25px_rgba(59,130,246,0.5)] flex items-center"
+          >
+            <Navigation size={14} className="mr-1.5 inline" /> Plan Trip
+          </Button>
+          <Button 
+            variant="secondary"
+            onClick={() => setIsAdding(true)} 
+            className="text-xs py-2 px-4 flex items-center"
+          >
             <Plus size={14} className="mr-1.5 inline" /> Add New Vehicle
           </Button>
         </div>
@@ -222,6 +234,10 @@ const VehiclePage = () => {
                 vehicle={vehicle} 
                 onSelect={() => handleSelectVehicle(vehicle._id)} 
                 onDelete={handleDeleteVehicle}
+                onPlanTrip={() => {
+                  handleSelectVehicle(vehicle._id);
+                  navigate('/trips/plan');
+                }}
               />
             </div>
           ))}

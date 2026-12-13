@@ -6,8 +6,8 @@ const CostService = {
     try {
       logInfo('CostService', 'Orchestrating cost estimation');
       
-      // Delegate to Algorithm Layer
-      const totalCost = estimateCost(required_kwh, local_rate_per_kwh, toll_cost);
+      // Delegate to Algorithm Layer (required_kwh, estimated_arrival_hour_24h, local_rate_per_kwh, toll_cost)
+      const totalCost = estimateCost(required_kwh, 12, local_rate_per_kwh, toll_cost);
       
       return totalCost;
     } catch (error) {

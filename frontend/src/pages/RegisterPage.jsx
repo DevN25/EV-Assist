@@ -22,7 +22,8 @@ const RegisterPage = () => {
       showToast('Registration successful! Welcome to EV-Assist.', 'success');
       navigate('/dashboard');
     } catch (err) {
-      showToast(err || 'Failed to register', 'error');
+      const errorMsg = err?.message || err || 'Failed to register';
+      showToast(errorMsg, 'error');
     }
   };
 

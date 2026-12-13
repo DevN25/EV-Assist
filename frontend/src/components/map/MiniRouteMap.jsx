@@ -1,7 +1,8 @@
 import React, { useMemo, useEffect } from 'react';
-import { MapContainer, TileLayer, Polyline, Marker, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Polyline, Marker, GeoJSON, useMap } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
+import indiaStates from '../../assets/india_states.json';
 
 const ResizeMap = () => {
   const map = useMap();
@@ -52,14 +53,28 @@ const createDotIcon = (color) => L.divIcon({
 
 const MiniRouteMap = ({ route, summary }) => {
   const decodedPath = useMemo(() => {
-    return decodePolyline(route?.overview_polyline?.points);
+    const polyline = route?.overview_polyline?.points || route?.route_polyline || (typeof route === 'string' ? route : '');
+    return decodePolyline(polyline);
   }, [route]);
 
   const bounds = useMemo(() => {
-    if (!route?.bounds) return null;
-    const { northeast, southwest } = route.bounds;
-    return [[southwest.lat, southwest.lng], [northeast.lat, northeast.lng]];
-  }, [route]);
+    if (route?.bounds) {
+      const { northeast, southwest } = route.bounds;
+      return [[southwest.lat, southwest.lng], [northeast.lat, northeast.lng]];
+    }
+    if (decodedPath.length > 0) {
+      let minLat = decodedPath[0][0], maxLat = decodedPath[0][0];
+      let minLng = decodedPath[0][1], maxLng = decodedPath[0][1];
+      decodedPath.forEach(([lat, lng]) => {
+        if (lat < minLat) minLat = lat;
+        if (lat > maxLat) maxLat = lat;
+        if (lng < minLng) minLng = lng;
+        if (lng > maxLng) maxLng = lng;
+      });
+      return [[minLat, minLng], [maxLat, maxLng]];
+    }
+    return null;
+  }, [route, decodedPath]);
 
   const originPos = decodedPath.length > 0 ? decodedPath[0] : null;
   const destPos = decodedPath.length > 0 ? decodedPath[decodedPath.length - 1] : null;
@@ -75,12 +90,29 @@ const MiniRouteMap = ({ route, summary }) => {
       <div className="absolute inset-0 bg-[#0a0a0a]"></div>
       
       {/* Leaflet Map Injection */}
-      <div className="absolute inset-0 z-10 opacity-70 group-hover:opacity-100 transition-opacity duration-500">
+      <div className="absolute inset-0 z-10 opacity-85 group-hover:opacity-100 transition-opacity duration-500">
         {bounds && decodedPath.length > 0 && (
-          <MapContainer bounds={bounds} zoomControl={false} attributionControl={false} dragging={true} scrollWheelZoom={true} style={{ height: '100%', width: '100%', background: 'transparent' }}>
+          <MapContainer bounds={bounds} zoomControl={false} attributionControl={false} dragging={true} scrollWheelZoom={true} style={{ height: '100%', width: '100%', background: '#0a0a0a' }}>
             <ResizeMap />
             <TileLayer
-              url="https://{s}.basemaps.cartocdn.com/dark_nolabels/{z}/{x}/{y}{r}.png"
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+              maxZoom={16}
+            />
+            {/* India State Borders */}
+            <GeoJSON
+              data={indiaStates}
+              style={() => ({
+                color: '#94A3B8',
+                weight: 1,
+                opacity: 0.5,
+                dashArray: '3, 3',
+                fillOpacity: 0
+              })}
+              interactive={false}
+            />
+            <TileLayer
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Dark_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+              maxZoom={16}
             />
             <Polyline positions={decodedPath} pathOptions={{ color: '#3B82F6', weight: 3, opacity: 0.9 }} />
             

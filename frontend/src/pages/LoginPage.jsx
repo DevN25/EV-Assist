@@ -21,7 +21,8 @@ const LoginPage = () => {
       showToast('Login successful', 'success');
       navigate('/dashboard');
     } catch (err) {
-      showToast(err || 'Failed to login', 'error');
+      const errorMsg = err?.message || err || 'Failed to login';
+      showToast(errorMsg, 'error');
     }
   };
 

@@ -6,6 +6,46 @@ The system combines route planning, battery prediction, charging station intelli
 
 ---
 
+## ⚙️ Quick Start (Run on Another Machine)
+
+### Prerequisites
+* **Node.js** (v18+ recommended) and **npm**
+* **MongoDB** (local MongoDB service or MongoDB Atlas connection string)
+* API keys for Google Maps (with Directions, Elevation & Places enabled), OpenWeather, and OpenChargeMap
+
+### 1. Clone and Setup Backend
+```bash
+git clone https://github.com/DevN25/EV-Assist.git
+cd EV-Assist/backend
+npm install
+```
+
+Create `backend/.env` from the template (`backend/.env.example`) and fill in your MongoDB URI, `JWT_SECRET` (at least 16 characters), and API keys:
+```bash
+cp .env.example .env
+```
+
+Optional (recommended on a fresh database — seeds the 24 EV catalog models):
+```bash
+npm run seed
+```
+
+Start the backend server (runs on port `5000` by default):
+```bash
+npm start
+```
+
+### 2. Setup and Start Frontend (in a second terminal)
+```bash
+cd EV-Assist/frontend
+npm install
+npm run dev
+```
+
+*(Optional)* If your backend runs on a non-default host/port, copy `frontend/.env.example` to `frontend/.env` and set `VITE_API_BASE_URL`.
+
+---
+
 ## 🎯 Project Objective
 
 Electric Vehicle users often face challenges such as:
